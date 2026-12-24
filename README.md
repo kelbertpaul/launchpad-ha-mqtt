@@ -20,9 +20,14 @@ Il faut Home Assistant OS, sur une machine `aarch64` (Raspberry Pi 64 bits) ou `
 
 1. Installez et démarrez l'app **Mosquitto broker**, puis acceptez l'intégration
    **MQTT** que Home Assistant propose dans **Paramètres > Appareils et services**.
-2. Dans la boutique d'apps, ouvrez le menu **⋮ > Dépôts** et ajoutez
+2. Ajoutez ce dépôt à votre Home Assistant avec ce bouton :
+
+   [![Ajouter ce dépôt d'apps à mon Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fkelbertpaul%2Flaunchpad-ha-mqtt)
+
+   Ou à la main : dans **Paramètres > Applications > Installer une application**,
+   ouvrez le menu **⋮ > Dépôts** et ajoutez
    `https://github.com/kelbertpaul/launchpad-ha-mqtt`.
-3. Installez **Launchpad X**. L'image est construite sur votre machine : comptez
+3. Dans la liste des applications, installez **Launchpad X**. L'image est construite sur votre machine : comptez
    quelques minutes sur un Raspberry Pi.
 4. Branchez le Launchpad, démarrez l'app et ouvrez son **journal**. Les quatre coins
    de la grille s'allument un instant, et chaque appui s'écrit dans le journal.
