@@ -113,6 +113,31 @@ def test_a_still_visual_sends_nothing_then_comes_back(visuels, ha, device):
     device.wait_until(lambda: len(device.lit()) > 10)
 
 
+def test_vividness(visuels, ha, device):
+    def orange():  # les heures : [1, .38, .02] dans le fichier
+        return {color[1] for color in device.leds.values() if color[0] == 127}
+
+    topic = "launchpad_x/visual/vividness"
+    process = visuels()
+    ha.wait(f"{topic}/state", "60")
+    ha.send(SET, "Heure complète")
+    device.wait_until(lambda: orange() == {24})
+    ha.send(f"{topic}/set", "0")  # couleurs d'origine, même sur une image fixe
+    device.wait_until(lambda: orange() == {48})
+    ha.send(f"{topic}/set", "100")
+    device.wait_until(lambda: orange() == {15})
+    for invalid in ("101", "-1", "beaucoup", ""):
+        ha.send(f"{topic}/set", invalid)
+    ha.send(f"{topic}/set", "35")
+    ha.wait(f"{topic}/state", "35")
+    values = [payload for t, payload in ha.messages if t == f"{topic}/state"]
+    assert values == ["60", "0", "100", "35"]
+    process.send_signal(signal.SIGTERM)
+    assert process.wait(5) == 0
+    visuels()
+    device.wait_until(lambda: orange() and 24 < min(orange()) < 48)
+
+
 def test_restart_resumes_the_visual(visuels, ha, device):
     process = visuels()
     ha.send(SET, "Chat")

@@ -10,6 +10,8 @@ Après le démarrage, une liste **Visuel** apparaît sur la page de l'appareil
 
 - **Luminosité, marche et arrêt** : ce sont ceux de la lumière **Launchpad X**. Éteindre
   masque le visuel sans l'arrêter. Choisir un visuel rallume le Launchpad.
+- **Éclat des visuels** : rend les couleurs plus vives, 60 % au départ. À 0, ce sont celles
+  d'origine. Les fonds presque noirs ne changent pas, pour garder le contraste.
 - **Choisir une couleur** sur cette lumière arrête le visuel et le remplace.
 - **Au redémarrage**, le dernier visuel choisi reprend.
 
@@ -70,6 +72,8 @@ actions:
 |---|---|
 | `launchpad_x/visual/set` | Nom du visuel à jouer, ou `Aucun`. Sans `retain` |
 | `launchpad_x/visual/state` | Visuel en cours |
+| `launchpad_x/visual/vividness/set` | Éclat, de 0 à 100. Sans `retain` |
+| `launchpad_x/visual/vividness/state` | Éclat en cours |
 | `launchpad_x/visual/status` | `online` ou `offline` : état de l'app |
 
 ## Réglages
@@ -82,6 +86,8 @@ actions:
 
 - **La liste « Visuel » est indisponible** : l'app Launchpad X est-elle démarrée ?
 - **Rien ne s'affiche** : l'entité **Branché** doit être sur « Connecté ».
+- **Les couleurs sont ternes** : mettez la lumière **Launchpad X** à 100 %, puis augmentez
+  **Éclat des visuels**.
 - **Un pad ne garde pas sa couleur** : un visuel le recouvre. Choisissez **Aucun**.
 
 ## Ajouter un visuel

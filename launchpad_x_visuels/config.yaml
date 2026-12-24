@@ -1,5 +1,5 @@
 name: Launchpad X Visuels
-version: "0.1.0"
+version: "0.2.0"
 slug: launchpad_x_visuels
 description: Joue des visuels animés sur un Launchpad X, à travers l'app Launchpad X
 url: https://github.com/kelbertpaul/launchpad-ha-mqtt/tree/main/launchpad_x_visuels

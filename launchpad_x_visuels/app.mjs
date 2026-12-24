@@ -6,6 +6,7 @@ import VISUELS from './visuels.mjs';
 
 const AUCUN = 'Aucun';
 const IMAGES_PAR_SECONDE = 25;
+const ECLAT = 60; // en %, réglable depuis HA
 const NOIR = [0, 0, 0];
 const SUPERVISOR_MQTT = 'http://supervisor/services/mqtt';
 
@@ -67,7 +68,26 @@ async function reglagesMqtt() {
   }
 }
 
-const octet = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255) || 0; // NaN donne 0
+const borner = (v) => Math.max(0, Math.min(1, v)) || 0; // NaN donne 0
+const octet = (v) => Math.round(v * 255);
+
+/** Rend une couleur plus vive, selon `force` de 0 (inchangée) à 1. Les visuels sont pensés
+ * pour un écran : sur les LED, leurs couleurs moyennes paraissent sombres et délavées. */
+function raviver(couleur, force) {
+  const [r, g, b] = couleur.map(borner);
+  const niveau = Math.max(r, g, b);
+  if (niveau === 0) return NOIR;
+  // Plus de lumière, sauf dans les tons presque noirs : un fond sombre fait le contraste.
+  const s = borner((niveau - 0.04) / 0.16);
+  const plusClair = 1 - (1 - niveau) ** (1 + 2 * force);
+  const cible = niveau + (plusClair - niveau) * s * s * (3 - 2 * s);
+  // Plus de saturation : les canaux les plus faibles baissent, le plus fort reste.
+  return [r, g, b].map((v) => cible * (v / niveau) ** (1 + 1.2 * force));
+}
+
+function eclatValide(v) {
+  return typeof v === 'number' && v >= 0 && v <= 100;
+}
 
 /** Une image pour `frame/set` : 81 couleurs, rangée par rangée depuis le haut à gauche. */
 function image(couleur) {
@@ -88,8 +108,9 @@ const noeud = prefixe.replace(/[^A-Za-z0-9_-]/g, '_');
 
 log('INFO', `Visuels Launchpad X ${env.APP_VERSION || 'dev'} : ${VISUELS.length} visuels`);
 
-let choisi = (await lireJson('state.json')).visuel;
+let { visuel: choisi, eclat } = await lireJson('state.json');
 if (!parNom.has(choisi)) choisi = AUCUN;
+if (!eclatValide(eclat)) eclat = ECLAT;
 let debut = performance.now();
 let derniere = ''; // dernière image envoyée
 let allumer = false; // rallumer le Launchpad à la prochaine image visible
@@ -108,15 +129,22 @@ const client = mqtt.connect({
 const publier = (sujet, contenu, retain = false) =>
   client.publish(`${prefixe}/${sujet}`, contenu, { retain, qos: retain ? 1 : 0 });
 
+let ecriture = Promise.resolve();
+function enregistrer() {
+  const contenu = JSON.stringify({ visuel: choisi, eclat });
+  ecriture = ecriture
+    .then(() => mkdir(dossier, { recursive: true }))
+    .then(() => writeFile(`${dossier}/state.json`, contenu))
+    .catch((err) => log('WARNING', `Réglages non enregistrés : ${err.message}`));
+}
+
 function choisir(nom) {
   choisi = nom;
   debut = performance.now();
   derniere = '';
   log('INFO', `Visuel : ${nom}`);
   publier('visual/state', nom, true);
-  mkdir(dossier, { recursive: true })
-    .then(() => writeFile(`${dossier}/state.json`, JSON.stringify({ visuel: nom })))
-    .catch((err) => log('WARNING', `Choix non enregistré : ${err.message}`));
+  enregistrer();
 }
 
 /** Arrête le visuel et laisse la grille d'une seule couleur. L'envoyer ici aussi, même
@@ -136,6 +164,18 @@ function surChoix(texte) {
   } else {
     log('WARNING', `Visuel inconnu : ${texte}`);
   }
+}
+
+function surEclat(texte) {
+  const valeur = texte.trim() === '' ? NaN : Number(texte);
+  if (!eclatValide(valeur)) {
+    log('WARNING', `Éclat invalide : ${texte} (attendu : de 0 à 100)`);
+    return;
+  }
+  eclat = valeur;
+  log('INFO', `Éclat : ${eclat} %`);
+  publier('visual/vividness/state', String(eclat), true);
+  enregistrer();
 }
 
 /** Une couleur choisie sur la lumière principale remplace le visuel. */
@@ -162,6 +202,8 @@ client.on('message', (sujet, contenu, paquet) => {
     log('WARNING', `Commande retenue ignorée sur ${sujet} : publiez sans « retain »`);
   } else if (nom === 'visual/set') {
     surChoix(texte);
+  } else if (nom === 'visual/vividness/set') {
+    surEclat(texte);
   } else if (choisi !== AUCUN) {
     if (nom === 'clear') arreterVisuel(NOIR);
     else surLumiere(texte);
@@ -172,15 +214,9 @@ client.on('connect', () => {
   log('INFO', `Connecté au broker MQTT, préfixe ${prefixe}`);
   derniere = '';
   present.status = present.connected = false; // le broker les renvoie à l'abonnement
-  const sujets = ['visual/set', 'light/set', 'clear', 'status', 'connected'];
+  const sujets = ['visual/set', 'visual/vividness/set', 'light/set', 'clear', 'status', 'connected'];
   client.subscribe(sujets.map((sujet) => `${prefixe}/${sujet}`));
-  const entite = {
-    name: 'Visuel',
-    unique_id: `${noeud}_visual`,
-    command_topic: `${prefixe}/visual/set`,
-    state_topic: `${prefixe}/visual/state`,
-    options: [AUCUN, ...parNom.keys()],
-    icon: 'mdi:animation-play',
+  const commun = {
     availability: [{ topic: `${prefixe}/visual/status` }, { topic: `${prefixe}/status` }],
     availability_mode: 'all',
     // Le même appareil que l'app « Launchpad X » : HA les réunit sur une seule page.
@@ -196,9 +232,32 @@ client.on('connect', () => {
       support_url: 'https://github.com/kelbertpaul/launchpad-ha-mqtt',
     },
   };
-  const sujet = `${decouverte}/select/${noeud}/visual/config`;
-  client.publish(sujet, JSON.stringify(entite), { retain: true, qos: 1 });
+  const annoncer = (type, id, entite) =>
+    client.publish(
+      `${decouverte}/${type}/${noeud}/${id}/config`,
+      JSON.stringify({ ...entite, unique_id: `${noeud}_${id}`, ...commun }),
+      { retain: true, qos: 1 },
+    );
+  annoncer('select', 'visual', {
+    name: 'Visuel',
+    command_topic: `${prefixe}/visual/set`,
+    state_topic: `${prefixe}/visual/state`,
+    options: [AUCUN, ...parNom.keys()],
+    icon: 'mdi:animation-play',
+  });
+  annoncer('number', 'visual_vividness', {
+    name: 'Éclat des visuels',
+    command_topic: `${prefixe}/visual/vividness/set`,
+    state_topic: `${prefixe}/visual/vividness/state`,
+    min: 0,
+    max: 100,
+    step: 5,
+    mode: 'slider',
+    unit_of_measurement: '%',
+    icon: 'mdi:palette',
+  });
   publier('visual/state', choisi, true);
+  publier('visual/vividness/state', String(eclat), true);
   publier('visual/status', 'online', true);
 });
 
@@ -215,7 +274,7 @@ setInterval(() => {
   let suivante;
   try {
     const couleur = parNom.get(choisi);
-    suivante = image((x, y) => couleur(x, y, t).map(octet));
+    suivante = image((x, y) => raviver(couleur(x, y, t), eclat / 100).map(octet));
   } catch (err) {
     log('ERROR', `Le visuel « ${choisi} » a une erreur, je l'arrête : ${err.message}`);
     arreterVisuel(NOIR);
