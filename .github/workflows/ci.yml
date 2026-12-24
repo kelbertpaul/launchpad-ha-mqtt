@@ -1,0 +1,59 @@
+name: CI
+
+# « pull_request », et non « pull_request_target » : le code d'une contribution
+# s'exécute sans secret et avec un jeton en lecture seule.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: sudo apt-get update && sudo apt-get install -y mosquitto libasound2t64
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: pytest -n 4
+
+  image:
+    name: Image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t launchpad-x launchpad_x
+      # Sans Launchpad ni broker, l'app doit démarrer, le dire, et s'arrêter proprement.
+      - name: Démarrer l'image
+        run: |
+          docker run -d --name app -e MQTT_HOST=broker.invalid launchpad-x
+          sleep 10
+          docker stop app
+          docker logs app
+          docker logs app 2>&1 | grep -q "Launchpad X introuvable"
+          test "$(docker inspect -f '{{.State.ExitCode}}' app)" = 0
