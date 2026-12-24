@@ -55,6 +55,7 @@ class Surface:
         self._lock = threading.Lock()
         self._aftertouch = aftertouch
         self._leds = [Led()] * LED_COUNT
+        self._fill = WHITE  # dernière couleur donnée à toutes les LED par `turn_on`
         self._on = True
         self._brightness = 255
         self._looping_text: bytes | None = None
@@ -99,6 +100,18 @@ class Surface:
         self.stop_text()
         self.set_frame([BLACK] * LED_COUNT)
 
+    def turn_on(self, color: Color | None = None, brightness: int | None = None) -> None:
+        """Allume tout. Avec une couleur, toutes les LED la prennent. Sans couleur,
+        celles des LED reviennent ; s'il n'y en a aucune, c'est la dernière donnée ici."""
+        with self._lock:
+            if color is not None and color != BLACK:
+                self._fill = color
+            elif color is None and not self._has_content():
+                color = self._fill
+            if color is not None:
+                self._leds = [Led(color != BLACK, self._fill)] * LED_COUNT
+        self.set_power(True, brightness)
+
     def set_power(self, on: bool, brightness: int | None = None) -> None:
         with self._lock:
             if on and not self._on and self._looping_text:
@@ -140,6 +153,19 @@ class Surface:
         return self._on
 
     @property
+    def lit(self) -> bool:
+        """Y a-t-il quelque chose à voir ?"""
+        with self._lock:
+            return self._on and self._has_content()
+
+    def _has_content(self) -> bool:
+        return self._looping_text is not None or any(led.output != BLACK for led in self._leds)
+
+    @property
+    def fill(self) -> Color:
+        return self._fill
+
+    @property
     def brightness(self) -> int:
         return self._brightness
 
@@ -152,6 +178,7 @@ class Surface:
             return {
                 "on": self._on,
                 "brightness": self._brightness,
+                "fill": list(self._fill),
                 "leds": [[led.on, *led.color, led.brightness] for led in self._leds],
             }
 
@@ -165,7 +192,9 @@ class Surface:
         if len(leds) != LED_COUNT:
             raise ValueError("nombre de LED invalide")
         brightness = max(1, min(255, int(state["brightness"])))
+        fill = parse_color(state.get("fill", WHITE))  # absent avant la version 0.2.0
         with self._lock:
+            self._fill = fill
             self._leds, self._on, self._brightness = leds, bool(state["on"]), brightness
 
     # --- Côté MIDI ---

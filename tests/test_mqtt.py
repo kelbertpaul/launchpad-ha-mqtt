@@ -196,6 +196,49 @@ def test_main_light(bridge, ha, device):
     ha.wait("launchpad_x/light/state", {"state": "ON", "brightness": 1})
 
 
+def test_main_light_fills_the_grid(bridge, ha, device):
+    def all_leds(color):
+        return lambda: len(device.leds) == 81 and set(device.leds.values()) == {color}
+
+    white, blue = {"r": 255, "g": 255, "b": 255}, {"r": 0, "g": 0, "b": 255}
+    ha.wait("launchpad_x/light/state", {"state": "OFF", "color": white})  # tout est noir
+    ha.send("launchpad_x/light/set", {"state": "ON"})
+    device.wait_until(all_leds((127, 127, 127)))
+    ha.wait("launchpad_x/light/state", {"state": "ON", "color": white}, timeout=0.5)
+
+    ha.send("launchpad_x/light/set", {"state": "ON", "color": blue, "brightness": 128})
+    device.wait_until(all_leds((0, 0, 127)))
+    device.wait_until(lambda: device.brightness == 64)  # la luminosité reste générale
+    ha.wait("launchpad_x/light/state", {"state": "ON", "color": blue, "brightness": 128})
+    ha.wait("launchpad_x/led/3_3/state", {"state": "ON", "color": blue, "brightness": 255})
+
+    # Une fois tout effacé, la lumière est éteinte, et retrouve sa dernière couleur.
+    ha.send("launchpad_x/clear")
+    ha.wait("launchpad_x/light/state", {"state": "OFF"})
+    ha.send("launchpad_x/light/set", {"state": "ON"})
+    device.wait_until(all_leds((0, 0, 127)))
+
+
+def test_main_light_shows_colors_received_while_off(bridge, ha, device):
+    ha.send("launchpad_x/light/set", {"state": "OFF"})
+    ha.send("launchpad_x/led/set", {"x": 4, "y": 4, "color": [0, 255, 0]})
+    ha.wait("launchpad_x/led/4_4/state", {"state": "ON"})
+    assert not device.lit() and json.loads(ha.last["launchpad_x/light/state"])["state"] == "OFF"
+    ha.send("launchpad_x/light/set", {"state": "ON"})
+    device.wait_until(lambda: device.led(4, 4) == (0, 127, 0))
+    assert len(device.lit()) == 1
+
+
+def test_main_light_does_not_cover_a_looping_text(bridge, ha, device):
+    ha.send("launchpad_x/text/set", {"text": "Noël", "loop": True})
+    ha.wait("launchpad_x/light/state", {"state": "ON"})
+    ha.send("launchpad_x/light/set", {"state": "OFF"})
+    device.wait_until(lambda: device.text is None)
+    ha.send("launchpad_x/light/set", {"state": "ON"})
+    device.wait_until(lambda: device.text is not None)
+    assert not device.lit()
+
+
 def test_text(bridge, ha, device):
     ha.send(
         "launchpad_x/text/set",

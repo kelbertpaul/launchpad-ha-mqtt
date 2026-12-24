@@ -31,9 +31,13 @@ Le pad en haut à gauche de la grille est donc `x` = 0, `y` = 1.
   « Pad x0 y1 ».
 - **Appui** (`event`) : tous les appuis (`press`) et relâchements (`release`), avec `x`,
   `y` et `velocity` en attributs.
-- **Launchpad X** (`light`) : marche, arrêt et luminosité générale. Les couleurs sont
-  gardées pendant l'arrêt, et les pads restent utilisables. Cette lumière ne donne pas
-  de couleur : tant qu'aucune LED n'en a reçu, la grille reste noire même allumée.
+- **Launchpad X** (`light`) : toutes les LED ensemble.
+  - Choisir une couleur la donne à toutes les LED, à la place des leurs.
+  - Éteindre garde les couleurs, et les pads restent utilisables. Les couleurs reçues
+    pendant l'arrêt s'affichent au rallumage.
+  - Allumer fait revenir les couleurs. S'il n'y en a aucune, tout s'allume dans la
+    dernière couleur choisie ici, blanc au départ.
+  - La luminosité est générale : elle se combine avec celle de chaque LED.
 - **LED x… y…** (`light`) : une lumière par LED. Elles sont désactivées au départ :
   ouvrez la page de l'appareil, puis l'entité voulue, pour activer celles qui vous
   servent.

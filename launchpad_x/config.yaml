@@ -1,5 +1,5 @@
 name: Launchpad X
-version: "0.1.0"
+version: "0.2.0"
 slug: launchpad_x
 description: Relie un Novation Launchpad X en USB à Home Assistant, par MQTT
 url: https://github.com/kelbertpaul/launchpad-ha-mqtt/tree/main/launchpad_x

@@ -12,7 +12,7 @@ import paho.mqtt.client as mqtt
 from . import discovery
 from .config import MqttSettings, Settings
 from .coords import ALL_LEDS, is_pad, to_position
-from .protocol import Event, Press, Pressure, Release, Unknown, to_ascii
+from .protocol import Color, Event, Press, Pressure, Release, Unknown, to_ascii
 from .surface import WHITE, Led, Surface, parse_color, parse_led
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ class Bridge:
         self._connected = False  # le Launchpad est-il branché ?
         self._publish_lock = threading.Lock()
         self._published: list[str | None] = [None] * len(ALL_LEDS)
+        self._published_main: str | None = None
         self._last_warning = ("", 0.0)
         self._handlers = {
             f"{self._prefix}/light/set": self._on_main_light,
@@ -102,9 +103,9 @@ class Bridge:
         self._online = True
         # Le broker a pu perdre ses messages retenus : tout est republié.
         self._publish("connected", "ON" if self._connected else "OFF", retain=True)
-        self._publish_main_light()
         with self._publish_lock:
             self._published = [None] * len(ALL_LEDS)
+            self._published_main = None
         self.publish_leds()
         client.publish(f"{self._prefix}/status", "online", qos=1, retain=True)
 
@@ -155,28 +156,29 @@ class Bridge:
     # --- États ---
 
     def publish_leds(self) -> None:
-        """Publie les LED qui ont changé. Appelée une fois par seconde environ :
+        """Publie les lumières qui ont changé. Appelée une fois par seconde environ :
         un flot d'images ne devient pas un flot d'états."""
         if not self._online:
             return
         with self._publish_lock:
+            self._publish_main_light()
             for position, led in enumerate(self._surface.snapshot()):
                 self._publish_led(position, led)
 
     def _publish_led(self, position: int, led: Led) -> None:
-        payload = _led_state(led)
+        payload = _light_state(led.on, led.color, led.brightness)
         if payload != self._published[position]:
             x, y = ALL_LEDS[position]
             self._publish(f"led/{x}_{y}/state", payload, retain=True)
             self._published[position] = payload
 
     def _publish_main_light(self) -> None:
-        state = {
-            "state": "ON" if self._surface.on else "OFF",
-            "color_mode": "brightness",
-            "brightness": self._surface.brightness,
-        }
-        self._publish("light/state", json.dumps(state), retain=True)
+        # Éteinte aussi quand toutes les LED sont noires : l'allumer éclaire alors
+        # la grille, au lieu de ne rien changer.
+        payload = _light_state(self._surface.lit, self._surface.fill, self._surface.brightness)
+        if payload != self._published_main:
+            self._publish("light/state", payload, retain=True)
+            self._published_main = payload
 
     # --- De HA vers le Launchpad (appelé par le thread MQTT) ---
 
@@ -232,9 +234,14 @@ class Bridge:
             _LOGGER.info("Texte non affiché : le Launchpad est éteint ou débranché")
 
     def _on_main_light(self, payload: bytes) -> None:
-        on, _, brightness = _parse_light(payload)
-        self._surface.set_power(self._surface.on if on is None else on, brightness)
-        self._publish_main_light()
+        on, color, brightness = _parse_light(payload)
+        if on is False:
+            self._surface.set_power(False, brightness)
+        else:
+            self._surface.turn_on(color, brightness)
+        with self._publish_lock:
+            self._published_main = None  # HA attend une réponse, même sans changement
+            self._publish_main_light()
 
     def _on_led_light(self, x: int, y: int, payload: bytes) -> None:
         on, color, brightness = _parse_light(payload)
@@ -245,13 +252,13 @@ class Bridge:
             self._publish_led(position, self._surface.snapshot()[position])
 
 
-def _led_state(led: Led) -> str:
-    r, g, b = led.color
+def _light_state(on: bool, color: Color, brightness: int) -> str:
+    r, g, b = color
     state = {
-        "state": "ON" if led.on else "OFF",
+        "state": "ON" if on else "OFF",
         "color_mode": "rgb",
         "color": {"r": r, "g": g, "b": b},
-        "brightness": led.brightness,
+        "brightness": brightness,
     }
     return json.dumps(state)
 

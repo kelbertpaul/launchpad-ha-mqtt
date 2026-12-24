@@ -7,7 +7,7 @@ from fake_launchpad import FakeLaunchpad
 from launchpad_bridge.coords import ALL_LEDS, to_midi
 from launchpad_bridge.link import Link
 from launchpad_bridge.protocol import Press
-from launchpad_bridge.surface import BLACK, Led, Surface
+from launchpad_bridge.surface import BLACK, WHITE, Led, Surface
 
 RED, GREEN = (255, 0, 0), (0, 255, 0)
 RED7, GREEN7 = (127, 0, 0), (0, 127, 0)
@@ -227,11 +227,16 @@ def test_led_dimmed_to_black_comes_back_at_full_brightness():
 
 def test_state_survives_a_restart():
     surface, copy = Surface(), Surface()
+    surface.turn_on((0, 0, 255))
     surface.set_leds([(1, 2, (10, 20, 30))])
     surface.set_power(False, 80)
     copy.load(surface.dump())
     assert copy.snapshot() == surface.snapshot()
-    assert (copy.on, copy.brightness) == (False, 80)
+    assert (copy.on, copy.brightness, copy.fill) == (False, 80, (0, 0, 255))
+    old = surface.dump()
+    del old["fill"]  # état enregistré par la version 0.1.0
+    copy.load(old)
+    assert copy.snapshot() == surface.snapshot() and copy.fill == WHITE
     for broken in ({}, {"on": True, "brightness": 9, "leds": []}, {"leds": [[1, 2]]}):
         with pytest.raises((ValueError, KeyError, TypeError)):
             copy.load(broken)

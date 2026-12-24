@@ -36,7 +36,7 @@ def build(prefix: str, discovery_prefix: str) -> dict[str, dict]:
             "schema": "json",
             "command_topic": f"{prefix}/light/set",
             "state_topic": f"{prefix}/light/state",
-            "supported_color_modes": ["brightness"],
+            "supported_color_modes": ["rgb"],
             "brightness": True,
             "icon": "mdi:grid",
         },
