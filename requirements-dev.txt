@@ -1,0 +1,5 @@
+-r launchpad_x/requirements.txt
+pytest==9.2.0
+pytest-xdist
+pyyaml
+ruff==0.17.8
