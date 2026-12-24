@@ -141,6 +141,24 @@ def test_vividness(visuels, ha, device):
     device.wait_until(lambda: orange() and 24 < min(orange()) < 48)
 
 
+def test_background(visuels, ha, device):
+    def level():  # le fond de la jauge : [.015, .035, .09] dans le fichier
+        return max((b for r, g, b in device.leds.values() if r < g < b < 100), default=0)
+
+    topic = "launchpad_x/visual"
+    visuels()
+    ha.wait(f"{topic}/background/state", "70")
+    ha.send(f"{topic}/vividness/set", "0")
+    ha.send(SET, "Heure et jauge")
+    device.wait_until(lambda: 25 <= level() <= 35)
+    ha.send(f"{topic}/background/set", "100")
+    device.wait_until(lambda: 40 <= level() <= 60)
+    ha.send(f"{topic}/background/set", "0")  # tout à 0 : la couleur d'origine
+    device.wait_until(lambda: level() == 11)
+    unlit = [color for color in device.leds.values() if not any(color)]
+    assert unlit  # le noir reste éteint
+
+
 def test_restart_resumes_the_visual(visuels, ha, device):
     process = visuels()
     ha.send(SET, "Chat")

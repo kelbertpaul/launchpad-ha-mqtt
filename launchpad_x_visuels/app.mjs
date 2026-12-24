@@ -8,7 +8,12 @@ import VISUELS from './visuels.mjs';
 const AUCUN = 'Aucun';
 const METEO = 'Météo';
 const IMAGES_PAR_SECONDE = 25;
-const ECLAT = 60; // en %, réglable depuis HA
+// Réglages des couleurs, de 0 à 100 %, présentés comme des curseurs dans HA. À 0, les
+// couleurs sont exactement celles des visuels.
+const CURSEURS = {
+  vividness: { cle: 'eclat', nom: 'Éclat des visuels', icone: 'mdi:palette', valeur: 60 },
+  background: { cle: 'fonds', nom: 'Fonds des visuels', icone: 'mdi:brightness-6', valeur: 70 },
+};
 const NOIR = [0, 0, 0];
 const SUPERVISOR_MQTT = 'http://supervisor/services/mqtt';
 
@@ -74,23 +79,26 @@ async function reglagesMqtt() {
 const borner = (v) => Math.max(0, Math.min(1, v)) || 0; // NaN donne 0
 const octet = (v) => Math.round(v * 255);
 
-/** Rend une couleur plus vive, selon `force` de 0 (inchangée) à 1. Les visuels sont pensés
- * pour un écran : sur les LED, leurs couleurs moyennes paraissent sombres et délavées. */
-function raviver(couleur, force) {
+/** Rend une couleur plus vive. Les visuels sont pensés pour un écran : sur les LED, leurs
+ * couleurs moyennes paraissent sombres et délavées, et leurs fonds disparaissent dès que la
+ * pièce est éclairée. `force` agit sur les premières, `fonds` sur les seconds, de 0 à 1. */
+function raviver(couleur, force, fonds) {
   const [r, g, b] = couleur.map(borner);
-  const niveau = Math.max(r, g, b);
-  if (niveau === 0) return NOIR;
-  // Plus de lumière, sauf dans les tons presque noirs : un fond sombre fait le contraste.
+  const origine = Math.max(r, g, b);
+  if (origine === 0) return NOIR;
+  // Remonte les tons sombres, de moins en moins à mesure qu'ils s'éclaircissent : le relief
+  // d'une flamme ou d'une vague reste. Avec 0,7, un fond à 6 % passe à 19 %.
+  const remonte = origine ** (1 - 0.65 * fonds) - origine;
+  const niveau = origine + remonte * (1 - origine) ** 2;
+  // Plus de lumière, sauf dans ce qui reste presque noir, pour garder du contraste.
   const s = borner((niveau - 0.04) / 0.16);
   const plusClair = 1 - (1 - niveau) ** (1 + 2 * force);
   const cible = niveau + (plusClair - niveau) * s * s * (3 - 2 * s);
   // Plus de saturation : les canaux les plus faibles baissent, le plus fort reste.
-  return [r, g, b].map((v) => cible * (v / niveau) ** (1 + 1.2 * force));
+  return [r, g, b].map((v) => cible * (v / origine) ** (1 + 1.2 * force));
 }
 
-function eclatValide(v) {
-  return typeof v === 'number' && v >= 0 && v <= 100;
-}
+const pourcentage = (v) => typeof v === 'number' && v >= 0 && v <= 100;
 
 /** Une image pour `frame/set` : 81 couleurs, rangée par rangée depuis le haut à gauche. */
 function image(couleur) {
@@ -161,9 +169,11 @@ async function actualiserMeteo() {
 // Remplace la démonstration du même nom.
 if (parNom.has(METEO)) parNom.set(METEO, (x, y, t) => meteo(x, y, t, temps));
 
-let { visuel: choisi, eclat } = await lireJson('state.json');
-if (!parNom.has(choisi)) choisi = AUCUN;
-if (!eclatValide(eclat)) eclat = ECLAT;
+const etat = await lireJson('state.json');
+let choisi = parNom.has(etat.visuel) ? etat.visuel : AUCUN;
+for (const curseur of Object.values(CURSEURS)) {
+  if (pourcentage(etat[curseur.cle])) curseur.valeur = etat[curseur.cle];
+}
 let debut = performance.now();
 let derniere = ''; // dernière image envoyée
 let allumer = false; // rallumer le Launchpad à la prochaine image visible
@@ -184,7 +194,8 @@ const publier = (sujet, contenu, retain = false) =>
 
 let ecriture = Promise.resolve();
 function enregistrer() {
-  const contenu = JSON.stringify({ visuel: choisi, eclat });
+  const reglages = Object.values(CURSEURS).map(({ cle, valeur }) => [cle, valeur]);
+  const contenu = JSON.stringify({ visuel: choisi, ...Object.fromEntries(reglages) });
   ecriture = ecriture
     .then(() => mkdir(dossier, { recursive: true }))
     .then(() => writeFile(`${dossier}/state.json`, contenu))
@@ -220,15 +231,16 @@ function surChoix(texte) {
   }
 }
 
-function surEclat(texte) {
+function surCurseur(id, texte) {
+  const curseur = CURSEURS[id];
   const valeur = texte.trim() === '' ? NaN : Number(texte);
-  if (!eclatValide(valeur)) {
-    log('WARNING', `Éclat invalide : ${texte} (attendu : de 0 à 100)`);
+  if (!pourcentage(valeur)) {
+    log('WARNING', `${curseur.nom} : valeur invalide « ${texte} » (attendu : de 0 à 100)`);
     return;
   }
-  eclat = valeur;
-  log('INFO', `Éclat : ${eclat} %`);
-  publier('visual/vividness/state', String(eclat), true);
+  curseur.valeur = valeur;
+  log('INFO', `${curseur.nom} : ${valeur} %`);
+  publier(`visual/${id}/state`, String(valeur), true);
   enregistrer();
 }
 
@@ -256,8 +268,8 @@ client.on('message', (sujet, contenu, paquet) => {
     log('WARNING', `Commande retenue ignorée sur ${sujet} : publiez sans « retain »`);
   } else if (nom === 'visual/set') {
     surChoix(texte);
-  } else if (nom === 'visual/vividness/set') {
-    surEclat(texte);
+  } else if (/^visual\/\w+\/set$/.test(nom)) {
+    surCurseur(nom.split('/')[1], texte);
   } else if (choisi !== AUCUN) {
     if (nom === 'clear') arreterVisuel(NOIR);
     else surLumiere(texte);
@@ -268,7 +280,8 @@ client.on('connect', () => {
   log('INFO', `Connecté au broker MQTT, préfixe ${prefixe}`);
   derniere = '';
   present.status = present.connected = false; // le broker les renvoie à l'abonnement
-  const sujets = ['visual/set', 'visual/vividness/set', 'light/set', 'clear', 'status', 'connected'];
+  const curseurs = Object.keys(CURSEURS).map((id) => `visual/${id}/set`);
+  const sujets = ['visual/set', ...curseurs, 'light/set', 'clear', 'status', 'connected'];
   client.subscribe(sujets.map((sujet) => `${prefixe}/${sujet}`));
   const commun = {
     availability: [{ topic: `${prefixe}/visual/status` }, { topic: `${prefixe}/status` }],
@@ -299,19 +312,21 @@ client.on('connect', () => {
     options: [AUCUN, ...parNom.keys()],
     icon: 'mdi:animation-play',
   });
-  annoncer('number', 'visual_vividness', {
-    name: 'Éclat des visuels',
-    command_topic: `${prefixe}/visual/vividness/set`,
-    state_topic: `${prefixe}/visual/vividness/state`,
-    min: 0,
-    max: 100,
-    step: 5,
-    mode: 'slider',
-    unit_of_measurement: '%',
-    icon: 'mdi:palette',
-  });
+  for (const [id, { nom, icone, valeur }] of Object.entries(CURSEURS)) {
+    annoncer('number', `visual_${id}`, {
+      name: nom,
+      command_topic: `${prefixe}/visual/${id}/set`,
+      state_topic: `${prefixe}/visual/${id}/state`,
+      min: 0,
+      max: 100,
+      step: 5,
+      mode: 'slider',
+      unit_of_measurement: '%',
+      icon: icone,
+    });
+    publier(`visual/${id}/state`, String(valeur), true);
+  }
   publier('visual/state', choisi, true);
-  publier('visual/vividness/state', String(eclat), true);
   publier('visual/status', 'online', true);
 });
 
@@ -326,10 +341,12 @@ setInterval(() => {
   if (choisi === AUCUN || !client.connected || !present.status || !present.connected) return;
   if (choisi === METEO && performance.now() >= prochaineMeteo) actualiserMeteo();
   const t = (performance.now() - debut) / 1000;
+  const force = CURSEURS.vividness.valeur / 100;
+  const fonds = CURSEURS.background.valeur / 100;
   let suivante;
   try {
     const couleur = parNom.get(choisi);
-    suivante = image((x, y) => raviver(couleur(x, y, t), eclat / 100).map(octet));
+    suivante = image((x, y) => raviver(couleur(x, y, t), force, fonds).map(octet));
   } catch (err) {
     log('ERROR', `Le visuel « ${choisi} » a une erreur, je l'arrête : ${err.message}`);
     arreterVisuel(NOIR);

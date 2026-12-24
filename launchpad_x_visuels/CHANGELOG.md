@@ -1,5 +1,10 @@
 # Historique
 
+## 0.4.0
+
+- Fonds plus lumineux, pour rester visibles dans une pièce éclairée.
+- Réglage **Fonds des visuels** dans Home Assistant : à 0, ils restent sombres, pour le soir.
+
 ## 0.3.0
 
 - Le visuel **Météo** montre la vraie météo de Home Assistant : 15 types de temps, jour et

@@ -10,8 +10,10 @@ Après le démarrage, une liste **Visuel** apparaît sur la page de l'appareil
 
 - **Luminosité, marche et arrêt** : ce sont ceux de la lumière **Launchpad X**. Éteindre
   masque le visuel sans l'arrêter. Choisir un visuel rallume le Launchpad.
-- **Éclat des visuels** : rend les couleurs plus vives, 60 % au départ. À 0, ce sont celles
-  d'origine. Les fonds presque noirs ne changent pas, pour garder le contraste.
+- **Éclat des visuels** : rend les couleurs plus vives, 60 % au départ.
+- **Fonds des visuels** : éclaircit les fonds sombres, 70 % au départ. Montez-le dans une
+  pièce éclairée, baissez-le le soir. Avec ces deux réglages à 0, les couleurs sont celles
+  d'origine.
 - **Choisir une couleur** sur cette lumière arrête le visuel et le remplace.
 - **Au redémarrage**, le dernier visuel choisi reprend.
 
@@ -86,6 +88,26 @@ actions:
       option: Feu de cheminée
 ```
 
+### Des fonds sombres quand la pièce est éteinte
+
+Remplacez `light.salon` par la lampe de la pièce :
+
+```yaml
+alias: Launchpad - fonds selon la lumière de la pièce
+triggers:
+  - trigger: state
+    entity_id: light.salon
+    to:
+      - "on"
+      - "off"
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.launchpad_x_fonds_des_visuels
+    data:
+      value: "{{ 70 if is_state('light.salon', 'on') else 0 }}"
+```
+
 ## Topics MQTT
 
 | Topic | Contenu |
@@ -94,6 +116,8 @@ actions:
 | `launchpad_x/visual/state` | Visuel en cours |
 | `launchpad_x/visual/vividness/set` | Éclat, de 0 à 100. Sans `retain` |
 | `launchpad_x/visual/vividness/state` | Éclat en cours |
+| `launchpad_x/visual/background/set` | Fonds, de 0 à 100. Sans `retain` |
+| `launchpad_x/visual/background/state` | Fonds en cours |
 | `launchpad_x/visual/status` | `online` ou `offline` : état de l'app |
 
 ## Réglages
@@ -109,6 +133,8 @@ actions:
 - **Rien ne s'affiche** : l'entité **Branché** doit être sur « Connecté ».
 - **Les couleurs sont ternes** : mettez la lumière **Launchpad X** à 100 %, puis augmentez
   **Éclat des visuels**.
+- **On ne voit pas le fond** : augmentez **Fonds des visuels**. Les horloges et la plupart
+  des dessins ont un fond noir, donc éteint.
 - **Un pad ne garde pas sa couleur** : un visuel le recouvre. Choisissez **Aucun**.
 
 ## Ajouter un visuel
