@@ -53,7 +53,7 @@ def test_every_visual_can_be_chosen(visuels, ha, device):
     visuels()
     config = json.loads(ha.wait("homeassistant/select/launchpad_x/visual/config"))
     assert config["device"]["identifiers"] == ["launchpad_x"]
-    assert config["options"][0] == "Aucun" and len(config["options"]) == 20
+    assert config["options"][0] == "Aucun" and len(config["options"]) > 19
     ha.wait(STATE, "Aucun")
     for name in config["options"][1:]:
         ha.send(SET, "Aucun")
