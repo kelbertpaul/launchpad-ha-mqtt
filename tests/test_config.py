@@ -17,21 +17,26 @@ def test_defaults(tmp_path):
     settings = load_settings({"DATA_DIR": str(tmp_path)})
     assert settings.topic_prefix == "launchpad_x"
     assert settings.discovery_prefix == "homeassistant"
-    assert settings.aftertouch is False and settings.midi_port == ""
+    assert settings.aftertouch is False and settings.midi_port == "" and settings.rotation == 0
 
 
 def test_options_then_environment(tmp_path):
     options = {"topic_prefix": "/salon/pad/", "aftertouch": True, "log_level": "debug"}
+    options["rotation"] = "90"
     (tmp_path / "options.json").write_text(json.dumps(options))
     env = {"DATA_DIR": str(tmp_path)}
     settings = load_settings(env)
     assert (settings.topic_prefix, settings.aftertouch) == ("salon/pad", True)
+    assert settings.rotation == 90
+    assert load_settings(env | {"ROTATION": "270"}).rotation == 270
     settings = load_settings(env | {"TOPIC_PREFIX": "bureau", "AFTERTOUCH": "false"})
     assert (settings.topic_prefix, settings.aftertouch) == ("bureau", False)
     assert settings.log_level == "debug"
 
 
-@pytest.mark.parametrize("env", [{"TOPIC_PREFIX": "a/#"}, {"LOG_LEVEL": "bavard"}])
+@pytest.mark.parametrize(
+    "env", [{"TOPIC_PREFIX": "a/#"}, {"LOG_LEVEL": "bavard"}, {"ROTATION": "45"}]
+)
 def test_invalid_settings(tmp_path, env):
     with pytest.raises(ConfigError):
         load_settings({"DATA_DIR": str(tmp_path)} | env)

@@ -1,4 +1,9 @@
 configuration:
+  rotation:
+    name: Orientation
+    description: >-
+      Where the logo is, seen from your seat. 0: top right, the original position.
+      90: bottom right. 180: bottom left. 270: top left.
   topic_prefix:
     name: MQTT topic prefix
     description: >-

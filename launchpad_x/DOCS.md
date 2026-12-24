@@ -24,6 +24,22 @@ Un appareil **Launchpad X** apparaît dans l'intégration MQTT.
 
 Le pad en haut à gauche de la grille est donc `x` = 0, `y` = 1.
 
+### Launchpad tourné
+
+Le réglage **Orientation** indique où se trouve le logo, vu de votre place :
+
+| Orientation | Logo | Boutons `y` = 0 | Boutons `x` = 8 |
+|---|---|---|---|
+| 0 | en haut à droite | en haut | à droite |
+| 90 | en bas à droite | en bas | à droite |
+| 180 | en bas à gauche | en bas | à gauche |
+| 270 | en haut à gauche | en haut | à gauche |
+
+Le pad en haut à gauche, vu de votre place, reste `x` = 0, `y` = 1. Au démarrage, les coins
+rouge et vert doivent donc s'allumer en haut. Chaque bouton garde le numéro de la colonne
+ou de la rangée de pads qu'il touche. Le texte défilant ne tourne pas : c'est le Launchpad
+qui le dessine.
+
 ## Dans Home Assistant
 
 - **Déclencheurs d'appareil** : un par pad et par bouton, pour l'appui. Dans l'éditeur
@@ -134,6 +150,7 @@ n'est pas affiché, sauf s'il est en boucle : il apparaît alors au retour.
 
 ## Réglages
 
+- **rotation** : orientation du Launchpad, 0, 90, 180 ou 270.
 - **topic_prefix** : premier élément des topics, `launchpad_x` par défaut. À changer si
   deux Launchpad utilisent le même broker.
 - **discovery_prefix** : préfixe de découverte de l'intégration MQTT, `homeassistant`

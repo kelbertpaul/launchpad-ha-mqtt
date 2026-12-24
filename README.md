@@ -81,7 +81,7 @@ Mettez le mot de passe dans un fichier `.env` à côté, pas dans ce fichier.
 | `MQTT_TLS` | `false` | Connexion chiffrée |
 | `MQTT_CA_FILE` | | Certificat d'autorité, s'il n'est pas public |
 | `MQTT_TLS_INSECURE` | `false` | Ne vérifie pas le certificat |
-| `TOPIC_PREFIX`, `DISCOVERY_PREFIX`, `AFTERTOUCH`, `LOG_LEVEL`, `MIDI_PORT` | | Voir les [réglages](launchpad_x/DOCS.md#réglages) |
+| `ROTATION`, `TOPIC_PREFIX`, `DISCOVERY_PREFIX`, `AFTERTOUCH`, `LOG_LEVEL`, `MIDI_PORT` | | Voir les [réglages](launchpad_x/DOCS.md#réglages) |
 
 Pour les visuels, ajoutez un deuxième conteneur. Il n'a pas besoin du port MIDI, et accepte
 les mêmes variables `MQTT_*`, `TOPIC_PREFIX` et `DISCOVERY_PREFIX` :

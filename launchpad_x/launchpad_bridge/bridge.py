@@ -6,12 +6,13 @@ import os
 import ssl
 import threading
 import time
+from dataclasses import replace
 
 import paho.mqtt.client as mqtt
 
 from . import discovery
 from .config import MqttSettings, Settings
-from .coords import ALL_LEDS, is_pad, to_position
+from .coords import ALL_LEDS, is_pad, to_device, to_position
 from .protocol import Color, Event, Press, Pressure, Release, Unknown, to_ascii
 from .surface import WHITE, Led, Surface, parse_color, parse_led
 
@@ -26,6 +27,8 @@ class Bridge:
         self._settings = settings
         self._prefix = settings.topic_prefix
         self._surface = surface
+        # Coordonnées gravées sur le Launchpad -> coordonnées vues par l'utilisateur.
+        self._seen = {to_device(x, y, settings.rotation): (x, y) for x, y in ALL_LEDS}
         self._client: mqtt.Client | None = None
         self._online = False
         self._connected = False  # le Launchpad est-il branché ?
@@ -134,6 +137,9 @@ class Bridge:
         self._publish("connected", "ON" if connected else "OFF", retain=True)
 
     def on_event(self, event: Event) -> None:
+        if not isinstance(event, Unknown):
+            x, y = self._seen[event.x, event.y]
+            event = replace(event, x=x, y=y)
         match event:
             case Press(x, y, velocity):
                 kind = "pad" if is_pad(x, y) else "bouton"

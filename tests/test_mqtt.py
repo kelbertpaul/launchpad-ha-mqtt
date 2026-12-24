@@ -80,6 +80,32 @@ def test_frame_and_clear(bridge, ha, device):
     device.wait_until(lambda: not device.lit())
 
 
+@pytest.mark.parametrize(
+    # Vu de l'utilisateur : le pad en haut à gauche, puis les boutons (0, 0) et (8, 1).
+    ("rotation", "pad", "top", "side"),
+    [
+        ("90", (0, 8), (8, 8), (0, 0)),
+        ("180", (7, 8), (7, 0), (8, 8)),
+        ("270", (7, 1), (8, 1), (7, 0)),
+    ],
+)
+def test_rotated_launchpad(start, ha, device, rotation, pad, top, side):
+    start(rotation=int(rotation))
+    device.wait_until(lambda: device.led(*pad) == (127, 0, 0))  # coin rouge en haut à gauche
+    ha.wait("launchpad_x/status", "online")
+    device.wait_until(lambda: not device.lit())
+    seen = [((0, 1), pad), ((0, 0), top), ((8, 1), side), ((8, 0), (8, 0))]
+    for (x, y), where in seen:
+        ha.send("launchpad_x/led/set", {"x": x, "y": y, "color": [0, 255, 0]})
+        device.wait_until(lambda where=where: device.led(*where) == (0, 127, 0))
+    assert len(device.lit()) == 4
+    for (x, y), where in seen[:3]:
+        device.press(*where)
+        ha.wait("launchpad_x/event", {"event_type": "press", "x": x, "y": y})
+        device.release(*where)
+        ha.wait(f"launchpad_x/input/{x}_{y}", "release")
+
+
 def test_main_light(bridge, ha, device):
     ha.send("launchpad_x/led/set", {"x": 1, "y": 1, "color": [255, 255, 255]})
     device.wait_until(lambda: len(device.lit()) == 1)

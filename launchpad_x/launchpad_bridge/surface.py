@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
 from . import protocol
-from .coords import ALL_LEDS, GRID_CORNERS, LED_COUNT, is_valid, to_midi, to_position
+from .coords import ALL_LEDS, GRID_CORNERS, LED_COUNT, is_valid, to_device, to_midi, to_position
 from .protocol import Color
 
 BLACK: Color = (0, 0, 0)
@@ -51,9 +51,10 @@ class Led:
 
 
 class Surface:
-    def __init__(self, aftertouch: bool = False) -> None:
+    def __init__(self, aftertouch: bool = False, rotation: int = 0) -> None:
         self._lock = threading.Lock()
         self._aftertouch = aftertouch
+        self._midi_indexes = [to_midi(*to_device(x, y, rotation)) for x, y in ALL_LEDS]
         self._leds = [Led()] * LED_COUNT
         self._fill = WHITE  # dernière couleur donnée à toutes les LED par `turn_on`
         self._on = True
@@ -232,7 +233,7 @@ class Surface:
             target = self._target()
             changes = [
                 (index, color)
-                for index, color, sent in zip(MIDI_INDEXES, target, self._sent, strict=True)
+                for index, color, sent in zip(self._midi_indexes, target, self._sent, strict=True)
                 if color != sent
             ]
             if changes:

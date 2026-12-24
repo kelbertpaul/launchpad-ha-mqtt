@@ -1,4 +1,9 @@
 configuration:
+  rotation:
+    name: Orientation
+    description: >-
+      Position du logo, vu de votre place. 0 : en haut à droite, comme d'origine.
+      90 : en bas à droite. 180 : en bas à gauche. 270 : en haut à gauche.
   topic_prefix:
     name: Préfixe des topics MQTT
     description: >-

@@ -63,7 +63,7 @@ def run(
     get_mqtt: Callable[[], MqttSettings],
     stop: threading.Event,
 ) -> None:
-    surface = Surface(aftertouch=settings.aftertouch)
+    surface = Surface(settings.aftertouch, settings.rotation)
     state_file = StateFile(settings.data_dir / "state.json", surface)
     state_file.load()
     bridge = Bridge(settings, surface)

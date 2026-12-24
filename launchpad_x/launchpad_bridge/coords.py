@@ -18,6 +18,8 @@ ALL_LEDS = [(x, y) for y in range(SIZE) for x in range(SIZE)]
 ALL_INPUTS = [xy for xy in ALL_LEDS if xy != LOGO]
 # Les quatre coins de la grille de pads, sans les boutons.
 GRID_CORNERS = [(0, 1), (7, 1), (0, 8), (7, 8)]
+# Orientations possibles : degrés, dans le sens des aiguilles d'une montre.
+ROTATIONS = (0, 90, 180, 270)
 
 
 def is_valid(x: int, y: int) -> bool:
@@ -41,6 +43,19 @@ def from_midi(index: int) -> tuple[int, int] | None:
     if not (1 <= row <= 9 and 1 <= column <= 9):
         return None
     return column - 1, 9 - row
+
+
+def to_device(x: int, y: int, rotation: int) -> tuple[int, int]:
+    """Coordonnées gravées de la touche vue en (x, y) quand le Launchpad est tourné.
+
+    La grille de pads tourne sur elle-même : (0, 1) est toujours le pad en haut à
+    gauche pour l'utilisateur. Des boutons, la rangée horizontale garde y = 0 et la
+    colonne verticale x = 8, de quelque côté qu'elles se retrouvent, et chaque
+    bouton garde le numéro de la colonne ou de la rangée de pads qu'il touche.
+    """
+    for _ in range(rotation // 90):
+        x, y = (y - 1 if y > 0 else 8), (8 - x if x < 8 else 0)
+    return x, y
 
 
 def to_position(x: int, y: int) -> int:

@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .coords import ROTATIONS
+
 SUPERVISOR_MQTT = "http://supervisor/services/mqtt"
 LOG_LEVELS = ("debug", "info", "warning", "error")
 
@@ -25,6 +27,7 @@ class MqttUnavailable(Exception):
 class Settings:
     topic_prefix: str = "launchpad_x"
     discovery_prefix: str = "homeassistant"
+    rotation: int = 0  # degrés, dans le sens des aiguilles d'une montre
     aftertouch: bool = False
     midi_port: str = ""  # vide : recherche automatique
     log_level: str = "info"
@@ -56,9 +59,13 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         return str(env.get(name.upper()) or options.get(name) or default).strip()
 
     aftertouch = env.get("AFTERTOUCH")
+    rotation = text("rotation", "0")
+    if rotation not in map(str, ROTATIONS):
+        raise ConfigError(f"rotation doit être l'un de : {', '.join(map(str, ROTATIONS))}")
     settings = Settings(
         topic_prefix=text("topic_prefix", "launchpad_x").strip("/"),
         discovery_prefix=text("discovery_prefix", "homeassistant").strip("/"),
+        rotation=int(rotation),
         aftertouch=_flag(aftertouch) if aftertouch else bool(options.get("aftertouch")),
         midi_port=text("midi_port", ""),
         log_level=text("log_level", "info").lower(),

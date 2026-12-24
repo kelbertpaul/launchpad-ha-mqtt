@@ -44,3 +44,23 @@ def test_pads_buttons_and_logo():
     assert coords.label(0, 1) == "Pad x0 y1"
     assert coords.label(8, 1) == "Bouton x8 y1"
     assert len({coords.label(x, y) for x, y in coords.ALL_LEDS}) == 81
+
+
+@pytest.mark.parametrize("rotation", coords.ROTATIONS)
+def test_rotation_matches_the_real_geometry(rotation):
+    """Tourne vraiment chaque touche autour du centre des pads, et regarde où elle tombe."""
+    devices = [coords.to_device(x, y, rotation) for x, y in coords.ALL_LEDS]
+    assert sorted(devices) == sorted(coords.ALL_LEDS)
+    assert coords.to_device(*coords.LOGO, rotation) == coords.LOGO
+    for x, y in coords.ALL_INPUTS:
+        device_x, device_y = coords.to_device(x, y, rotation)
+        dx, dy = device_x - 3.5, device_y - 4.5
+        for _ in range(rotation // 90):
+            dx, dy = -dy, dx  # un quart de tour horaire, y vers le bas
+        seen_x, seen_y = dx + 3.5, dy + 4.5
+        if coords.is_pad(x, y):
+            assert (seen_x, seen_y) == (x, y)
+        elif y == 0:  # rangée horizontale : au-dessus ou au-dessous de sa colonne
+            assert seen_x == x and seen_y == (0 if rotation in (0, 270) else 9)
+        else:  # colonne verticale : à droite ou à gauche de sa rangée
+            assert seen_y == y and seen_x == (8 if rotation in (0, 90) else -1)
