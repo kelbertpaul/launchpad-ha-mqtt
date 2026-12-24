@@ -11,8 +11,9 @@ L'app ne fait que ce pont, par MQTT. Elle n'affiche aucun visuel d'elle-même.
 > Projet indépendant, sans lien avec Novation ni Focusrite. « Novation » et
 > « Launchpad » sont des marques de leur propriétaire.
 
-**État du projet : expérimental.** Le pont est essayé avec un vrai Launchpad X sur un PC
-sous Linux (WSL), pas encore sur un Raspberry Pi avec Home Assistant OS.
+**État du projet : expérimental.** L'app est essayée avec un vrai Launchpad X sur un
+Raspberry Pi avec Home Assistant OS : détection, appuis, couleurs, débranchement et
+rebranchement.
 
 ## Installation
 
