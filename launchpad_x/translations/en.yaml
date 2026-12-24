@@ -1,0 +1,22 @@
+configuration:
+  topic_prefix:
+    name: MQTT topic prefix
+    description: >-
+      First element of every topic. Only change it if two Launchpads share the
+      same broker.
+  discovery_prefix:
+    name: Discovery prefix
+    description: The one used by the Home Assistant MQTT integration.
+  aftertouch:
+    name: Aftertouch
+    description: >-
+      Publish the pressure on held pads to the "pressure" topic. Sends a lot of
+      messages.
+  log_level:
+    name: Log level
+    description: '"debug" adds releases and unknown MIDI messages.'
+  midi_port:
+    name: MIDI port
+    description: >-
+      Leave empty to find the port automatically. Otherwise, an ALSA address
+      such as hw:1,0,1.

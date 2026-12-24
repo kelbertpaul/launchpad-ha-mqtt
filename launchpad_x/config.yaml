@@ -1,0 +1,42 @@
+name: Launchpad X
+version: "0.1.0"
+slug: launchpad_x
+description: Relie un Novation Launchpad X en USB à Home Assistant, par MQTT
+url: https://github.com/kelbertpaul/launchpad-ha-mqtt/tree/main/launchpad_x
+arch:
+  - aarch64
+  - amd64
+init: false
+stage: experimental
+services:
+  - mqtt:need
+# Le numéro de carte dépend de ce qui est branché. Les chemins absents au
+# démarrage sont ignorés, puis autorisés au branchement (HA OS).
+devices:
+  - /dev/snd/controlC0
+  - /dev/snd/controlC1
+  - /dev/snd/controlC2
+  - /dev/snd/controlC3
+  - /dev/snd/controlC4
+  - /dev/snd/controlC5
+  - /dev/snd/controlC6
+  - /dev/snd/controlC7
+  - /dev/snd/midiC0D0
+  - /dev/snd/midiC1D0
+  - /dev/snd/midiC2D0
+  - /dev/snd/midiC3D0
+  - /dev/snd/midiC4D0
+  - /dev/snd/midiC5D0
+  - /dev/snd/midiC6D0
+  - /dev/snd/midiC7D0
+options:
+  topic_prefix: launchpad_x
+  discovery_prefix: homeassistant
+  aftertouch: false
+  log_level: info
+schema:
+  topic_prefix: match(^[^+#\s]+$)
+  discovery_prefix: match(^[^+#\s]+$)
+  aftertouch: bool
+  log_level: list(debug|info|warning|error)
+  midi_port: match(^hw:\d+,\d+,\d+$)?

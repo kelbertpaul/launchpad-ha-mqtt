@@ -1,0 +1,6 @@
+__pycache__
+*.pyc
+*.md
+*.png
+translations
+config.yaml
