@@ -42,6 +42,9 @@ Les lumières restent disponibles quand le Launchpad est débranché. Les couleu
 pendant ce temps s'affichent à son retour. Les couleurs sont aussi conservées quand
 l'app redémarre.
 
+Quand l'app s'arrête, le Launchpad s'éteint, reprend sa luminosité et son aftertouch
+d'origine, puis revient à son usage normal.
+
 ## Deux automatisations à copier
 
 Remplacez `light.bureau` par votre lampe. Pour coller un exemple, créez une

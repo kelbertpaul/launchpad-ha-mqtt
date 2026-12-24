@@ -23,6 +23,16 @@ STOP_TEXT = sysex(0x07)
 AFTERTOUCH_OFF = sysex(0x0B, 0x02, 0x00)
 AFTERTOUCH_POLY = sysex(0x0B, 0x00, 0x00)
 
+# Réglages du Launchpad que le pont modifie : luminosité et aftertouch. Envoyée
+# sans valeur, la commande demande le réglage actuel. La réponse a la forme de la
+# commande : il suffit de la renvoyer telle quelle pour remettre le réglage.
+_SETTINGS = (0x08, 0x0B)
+READ_SETTINGS = b"".join(sysex(command) for command in _SETTINGS)
+
+
+def is_setting(message: bytes) -> bool:
+    return message.startswith(HEADER) and len(message) > 8 and message[6] in _SETTINGS
+
 
 def to_7bit(value: int) -> int:
     """Convertit une composante de couleur de 0-255 (HA) vers 0-127 (MIDI)."""

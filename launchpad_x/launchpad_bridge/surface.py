@@ -175,6 +175,7 @@ class Surface:
         with self._lock:
             self._connected = True
             self._control = [
+                protocol.READ_SETTINGS,  # avant de les modifier
                 protocol.PROGRAMMER_MODE,
                 protocol.AFTERTOUCH_POLY if self._aftertouch else protocol.AFTERTOUCH_OFF,
                 protocol.brightness(self._brightness),
@@ -222,11 +223,13 @@ class Surface:
         return [tuple(protocol.to_7bit(c) for c in color) for color in colors]
 
     @staticmethod
-    def goodbye() -> bytes:
-        """Tout éteindre et rendre le Launchpad à son usage normal."""
+    def goodbye(settings: Iterable[bytes] = ()) -> bytes:
+        """Tout éteindre et rendre le Launchpad à son usage normal, avec les
+        réglages qu'il avait."""
         return (
             protocol.STOP_TEXT
             + protocol.leds((index, BLACK) for index in MIDI_INDEXES)
+            + b"".join(settings)
             + protocol.LIVE_MODE
         )
 

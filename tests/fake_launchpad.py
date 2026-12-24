@@ -24,8 +24,8 @@ class FakeLaunchpad(MidiBackend):
         self.leds: dict[int, tuple[int, int, int]] = {}
         self.programmer = False
         self.awake = True
-        self.brightness = 127
-        self.aftertouch: tuple[int, int] | None = None
+        self.brightness = 90
+        self.aftertouch = (0, 1)
         self.text: tuple[bool, int, tuple[int, int, int], str] | None = None
         self.messages: list[bytes] = []  # SysEx reçus, sans en-tête ni fin
         self._partial = b""
@@ -92,7 +92,10 @@ class FakeLaunchpad(MidiBackend):
     def _apply(self, body: bytes) -> None:
         self.messages.append(body)
         command, data = body[0], body[1:]
-        if command == 0x0E:
+        if not data and command in (0x08, 0x0B):  # demande du réglage actuel
+            values = [self.brightness] if command == 0x08 else self.aftertouch
+            self._port.incoming += HEADER + bytes([command, *values, 0xF7])
+        elif command == 0x0E:
             self.programmer = data == b"\x01"
         elif command == 0x08:
             (self.brightness,) = data

@@ -8,7 +8,7 @@ from collections import deque
 from collections.abc import Callable
 
 from .midi import LaunchpadNotFound, MidiBackend, MidiError, MidiPort
-from .protocol import Decoder, Event
+from .protocol import Decoder, Event, Unknown, is_setting
 from .surface import Surface
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ class Link:
         self._flash_corners = flash_corners
         self._retry_delay = retry_delay
         self._port: MidiPort | None = None
+        self._settings: dict[int, bytes] = {}  # réglages d'origine, par commande
         self._stopping = threading.Event()
         self._thread = threading.Thread(target=self._run, name="midi", daemon=True)
         surface.on_change = self._wake
@@ -105,14 +106,19 @@ class Link:
             readable, writable = port.wait(TICK, bool(pending))
             if readable:
                 for event in decoder.feed(port.read()):
-                    self._on_event(event)
+                    if isinstance(event, Unknown) and is_setting(event.raw):
+                        # Seule la première réponse compte : après un
+                        # rebranchement, ce pourrait être nos propres réglages.
+                        self._settings.setdefault(event.raw[6], event.raw)
+                    else:
+                        self._on_event(event)
             if writable and pending:
                 pending = pending[port.write(bytes(pending)) :]
         self._say_goodbye(port, pending)
 
     def _say_goodbye(self, port: MidiPort, pending: memoryview) -> None:
         # Le message en cours doit se terminer, sinon le suivant serait illisible.
-        queue = deque([pending, memoryview(self._surface.goodbye())])
+        queue = deque([pending, memoryview(self._surface.goodbye(self._settings.values()))])
         deadline = time.monotonic() + GOODBYE_TIMEOUT
         while queue and time.monotonic() < deadline:
             if not queue[0]:

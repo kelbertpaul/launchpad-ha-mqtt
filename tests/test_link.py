@@ -39,7 +39,8 @@ def test_startup_sequence(start):
     device = FakeLaunchpad()
     start(device)
     device.wait_until(lambda: len(device.leds) == 81)
-    assert device.messages[0] == b"\x0e\x01"  # mode programmeur avant tout le reste
+    # Lecture des réglages d'abord, puis mode programmeur avant tout le reste.
+    assert device.messages[:3] == [b"\x08", b"\x0b", b"\x0e\x01"]
     assert device.aftertouch == (2, 0)
     assert device.awake and device.brightness == 127
     assert not device.lit()
@@ -188,6 +189,23 @@ def test_stop_turns_off_and_goes_back_to_live_mode(start):
     assert not device.lit() and not device.programmer
     assert device.messages[-1] == b"\x0e\x00"
     assert surface.snapshot()[0].output == GREEN  # couleurs gardées pour la suite
+
+
+def test_stop_restores_the_settings_found_at_startup(start):
+    device = FakeLaunchpad()
+    surface, link = start(device)
+    device.wait_until(lambda: device.brightness == 127 and device.aftertouch == (2, 0))
+    device.press(0, 1)
+    device.wait_until(lambda: link.events == [Press(0, 1, 100)])  # réponses non transmises
+    # Un Launchpad qui aurait retenu nos réglages après un rebranchement.
+    device.unplug()
+    device.wait_until(lambda: link.connections == [True, False])
+    device.plug()
+    device.brightness, device.aftertouch = 127, (2, 0)
+    device.wait_until(lambda: device.opened == 2 and len(device.leds) == 81)
+    link.stop()
+    assert device.brightness == 90 and device.aftertouch == (0, 1)
+    assert device.messages[-1] == b"\x0e\x00"
 
 
 def test_stop_while_unplugged_is_quick(start):
