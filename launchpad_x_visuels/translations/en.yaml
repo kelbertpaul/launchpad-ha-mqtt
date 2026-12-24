@@ -5,3 +5,8 @@ configuration:
   discovery_prefix:
     name: Discovery prefix
     description: The one used by the Home Assistant MQTT integration.
+  weather_entity:
+    name: Weather entity
+    description: >-
+      Leave empty to use the first one found. Otherwise, for example
+      weather.forecast_home.

@@ -2,9 +2,11 @@
 // Tout passe par MQTT : cette app n'ouvre jamais le port MIDI.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import mqtt from 'mqtt';
+import meteo from './meteo.mjs';
 import VISUELS from './visuels.mjs';
 
 const AUCUN = 'Aucun';
+const METEO = 'Météo';
 const IMAGES_PAR_SECONDE = 25;
 const ECLAT = 60; // en %, réglable depuis HA
 const NOIR = [0, 0, 0];
@@ -17,6 +19,7 @@ const parNom = new Map(VISUELS.map(([nom, , couleur]) => [nom, couleur]));
 const log = (niveau, texte) =>
   console.log(`${new Date().toTimeString().slice(0, 8)} ${niveau} ${texte}`);
 const attendre = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const minuteur = (ms) => AbortSignal.timeout(ms);
 const vrai = (texte) => /^(1|true|yes|on|oui)$/i.test((texte ?? '').trim());
 
 async function lireJson(fichier) {
@@ -49,7 +52,7 @@ async function reglagesMqtt() {
     try {
       const reponse = await fetch(SUPERVISOR_MQTT, {
         headers: { Authorization: `Bearer ${env.SUPERVISOR_TOKEN}` },
-        signal: AbortSignal.timeout(5000),
+        signal: minuteur(5000),
       });
       if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
       const { data } = await reponse.json();
@@ -108,6 +111,56 @@ const noeud = prefixe.replace(/[^A-Za-z0-9_-]/g, '_');
 
 log('INFO', `Visuels Launchpad X ${env.APP_VERSION || 'dev'} : ${VISUELS.length} visuels`);
 
+// --- Météo : lue dans Home Assistant, seulement pendant que son visuel joue ---
+
+const api = env.HA_URL
+  ? { url: `${env.HA_URL.replace(/\/+$/, '')}/api`, jeton: env.HA_TOKEN }
+  : env.SUPERVISOR_TOKEN && { url: 'http://supervisor/core/api', jeton: env.SUPERVISOR_TOKEN };
+let entiteMeteo = env.WEATHER_ENTITY || options.weather_entity || '';
+let temps; // voir meteo.mjs
+let prochaineMeteo = 0;
+let problemeMeteo = '';
+
+async function lireEtat(entite = '') {
+  const reponse = await fetch(`${api.url}/states${entite && `/${entite}`}`, {
+    headers: { Authorization: `Bearer ${api.jeton}` },
+    signal: minuteur(10_000),
+  });
+  if (!reponse.ok) throw new Error(`${entite || 'Home Assistant'} : HTTP ${reponse.status}`);
+  return reponse.json();
+}
+
+async function trouverMeteo() {
+  const toutes = (await lireEtat()).filter((e) => e.entity_id.startsWith('weather.'));
+  const trouvee = toutes.find((e) => e.state !== 'unavailable' && e.state !== 'unknown') ?? toutes[0];
+  if (!trouvee) throw new Error('aucune entité weather.* dans Home Assistant');
+  const autres = toutes.length > 1 ? ` (${toutes.length} disponibles, voir l'option weather_entity)` : '';
+  log('INFO', `Météo lue dans ${trouvee.entity_id}${autres}`);
+  return trouvee.entity_id;
+}
+
+async function actualiserMeteo() {
+  prochaineMeteo = performance.now() + 60_000;
+  try {
+    if (!api) throw new Error('sans le Supervisor, définissez HA_URL et HA_TOKEN');
+    entiteMeteo ||= await trouverMeteo();
+    const { state, attributes } = await lireEtat(entiteMeteo);
+    const soleil = await lireEtat('sun.sun').catch(() => null);
+    const { temperature, temperature_unit: unite } = attributes;
+    const degres = unite === '°F' && temperature != null ? (temperature - 32) / 1.8 : temperature;
+    temps = { etat: state, degres, nuit: soleil?.state === 'below_horizon' };
+    problemeMeteo = '';
+  } catch (err) {
+    temps ??= null; // une météo un peu ancienne vaut mieux que rien
+    if (temps === null) prochaineMeteo = performance.now() + 10_000;
+    if (err.message !== problemeMeteo) log('WARNING', `Météo indisponible : ${err.message}`);
+    problemeMeteo = err.message;
+  }
+}
+
+// Remplace la démonstration du même nom.
+if (parNom.has(METEO)) parNom.set(METEO, (x, y, t) => meteo(x, y, t, temps));
+
 let { visuel: choisi, eclat } = await lireJson('state.json');
 if (!parNom.has(choisi)) choisi = AUCUN;
 if (!eclatValide(eclat)) eclat = ECLAT;
@@ -142,6 +195,7 @@ function choisir(nom) {
   choisi = nom;
   debut = performance.now();
   derniere = '';
+  prochaineMeteo = 0;
   log('INFO', `Visuel : ${nom}`);
   publier('visual/state', nom, true);
   enregistrer();
@@ -270,6 +324,7 @@ client.on('error', (err) => {
 
 setInterval(() => {
   if (choisi === AUCUN || !client.connected || !present.status || !present.connected) return;
+  if (choisi === METEO && performance.now() >= prochaineMeteo) actualiserMeteo();
   const t = (performance.now() - debut) / 1000;
   let suivante;
   try {

@@ -25,12 +25,32 @@ pads. Les appuis continuent de déclencher vos automatisations.
 | Horloges | Heure et jauge, Heure défilante, Heure complète, En alternance |
 | Ambiances | Feu de cheminée, Aurore boréale, Lampe à lave, Océan, Coucher de soleil, Nuit étoilée, Aplats de couleurs, Arc-en-ciel |
 | Pixel art | Cœur, Envahisseur, Chat, Sapin de Noël |
-| Exemples | Météo, Maison, Fantôme |
+| Utiles | Météo |
+| Exemples | Maison, Fantôme |
 
 Les horloges suivent le fuseau horaire de Home Assistant.
 
-**Météo**, **Maison** et **Fantôme** sont des démonstrations : ils montrent des données
-inventées, pas celles de votre maison.
+**Maison** et **Fantôme** sont des démonstrations : ils montrent des données inventées, pas
+celles de votre maison.
+
+### Météo
+
+Ce visuel montre le temps qu'il fait d'après Home Assistant, relu toutes les minutes. La
+colonne de droite est un thermomètre :
+
+| LED allumées | Température |
+|---|---|
+| 1 | moins de 0 °C |
+| 2 | de 0 à 5 °C |
+| 3, 4, 5, 6, 7 | une de plus tous les 5 °C |
+| 8 | 30 °C et plus |
+
+Il faut une entité météo (`weather.…`) dans Home Assistant. La première trouvée est
+utilisée ; le journal indique laquelle. Pour en choisir une autre, remplissez l'option
+**Entité météo**. Un « ? » bleu veut dire que la météo est inconnue : le journal dit pourquoi.
+
+C'est pour cette lecture que l'app demande l'accès à l'API de Home Assistant. Elle ne fait
+que lire l'état de la météo et du soleil.
 
 ## Automatisations à copier
 
@@ -79,6 +99,7 @@ actions:
 ## Réglages
 
 - **topic_prefix** : le même que dans l'app Launchpad X.
+- **weather_entity** : entité météo à utiliser. Vide : la première trouvée.
 - **discovery_prefix** : préfixe de découverte de l'intégration MQTT, `homeassistant`
   par défaut.
 

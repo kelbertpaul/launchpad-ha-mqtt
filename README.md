@@ -99,6 +99,9 @@ les mêmes variables `MQTT_*`, `TOPIC_PREFIX` et `DISCOVERY_PREFIX` :
       - ./launchpad-visuels:/data
 ```
 
+Pour le visuel **Météo**, ajoutez `HA_URL` (l'adresse de Home Assistant), `HA_TOKEN` (un jeton
+d'accès longue durée, à mettre aussi dans `.env`) et, au besoin, `WEATHER_ENTITY`.
+
 ## Contribuer
 
 Les tests se lancent sans Launchpad : voir [CONTRIBUTING.md](CONTRIBUTING.md).

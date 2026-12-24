@@ -10,7 +10,7 @@ RUN apk add --no-cache nodejs \
     && apk del .construction \
     && rm -rf /root/.npm
 
-COPY app.mjs visuels.mjs ./
+COPY app.mjs meteo.mjs visuels.mjs ./
 
 ARG BUILD_VERSION=dev
 ENV APP_VERSION=${BUILD_VERSION}

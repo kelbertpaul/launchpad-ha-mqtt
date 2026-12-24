@@ -5,7 +5,9 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -22,11 +24,12 @@ def visuels(broker, bridge, ha, tmp_path):
         pytest.skip("Node ou les dépendances des visuels ne sont pas installés")
     processes = []
 
-    def _start() -> subprocess.Popen:
+    def _start(**extra) -> subprocess.Popen:
         env = os.environ | {
             "MQTT_HOST": "127.0.0.1",
             "MQTT_PORT": str(broker.port),
             "DATA_DIR": str(tmp_path / "visuels"),
+            **extra,
         }
         processes.append(subprocess.Popen(["node", str(FOLDER / "app.mjs")], env=env))
         ha.wait("launchpad_x/visual/status", "online")
@@ -150,3 +153,89 @@ def test_restart_resumes_the_visual(visuels, ha, device):
     visuels()
     ha.wait(STATE, "Chat")
     device.wait_until(lambda: len(device.lit()) == 52)
+
+
+@pytest.fixture
+def ha_api():
+    """L'API de Home Assistant, réduite à la lecture des états."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            entity = self.path.removeprefix("/api/states").strip("/")
+            code, body = 200, list(server.states.values())
+            if self.headers["Authorization"] != "Bearer jeton":
+                code, body = 401, {}
+            elif entity:
+                code, body = (200, server.states[entity]) if entity in server.states else (404, {})
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server.states = {}
+
+    def put(entity, state, **attributes):
+        value = {"entity_id": entity, "state": state, "attributes": attributes}
+        server.states[entity] = value
+
+    server.put = put
+    server.env = {"HA_URL": f"http://127.0.0.1:{server.server_port}/", "HA_TOKEN": "jeton"}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def show_weather(ha, device):
+    ha.send(SET, "Aucun")
+    device.wait_until(lambda: not device.lit())
+    ha.send(SET, "Météo")
+    device.wait_until(lambda: len(device.lit()) >= 5)
+
+
+def wait_thermometer(device, count: int) -> None:
+    """Le visuel garde l'ancienne météo le temps de recevoir la nouvelle."""
+    expected = [y > 8 - count for y in range(1, 9)]  # rempli depuis le bas
+    device.wait_until(lambda: [any(device.led(8, y)) for y in range(1, 9)] == expected)
+
+
+def test_real_weather(visuels, ha, device, ha_api):
+    ha_api.put("light.bureau", "on")
+    ha_api.put("weather.panne", "unavailable")
+    ha_api.put("weather.maison", "sunny", temperature=21.3, temperature_unit="°C")
+    ha_api.put("sun.sun", "above_horizon")
+    visuels(**ha_api.env)
+    show_weather(ha, device)
+    wait_thermometer(device, 6)
+    red, green, blue = device.led(3, 4)  # au centre du soleil
+    assert red == 127 and green > blue
+
+    ha_api.put("weather.maison", "snowy", temperature=30.2, temperature_unit="°F")  # -1 °C
+    show_weather(ha, device)
+    wait_thermometer(device, 1)
+    assert min(device.led(3, 2)) > 60 and not any(device.led(0, 1))  # un nuage clair
+
+    ha_api.put("weather.maison", "un temps à venir")  # sans température
+    show_weather(ha, device)
+    wait_thermometer(device, 0)
+    assert device.led(3, 1) == device.led(3, 8) != (0, 0, 0)  # « ? »
+
+
+@pytest.mark.parametrize("problem", ["token", "entity", "server"])
+def test_unknown_weather_shows_a_question_mark(visuels, ha, device, ha_api, problem):
+    env = dict(ha_api.env)
+    if problem == "token":
+        env["HA_TOKEN"] = "faux"
+    elif problem == "server":
+        env["HA_URL"] = "http://127.0.0.1:9"
+    visuels(**env)
+    show_weather(ha, device)
+    wait_thermometer(device, 0)
+    assert device.led(3, 1) == device.led(3, 8) != (0, 0, 0)
+    if problem == "entity":  # réessayé tout de suite au choix suivant
+        ha_api.put("weather.maison", "cloudy", temperature=12, temperature_unit="°C")
+        show_weather(ha, device)
+        wait_thermometer(device, 4)
