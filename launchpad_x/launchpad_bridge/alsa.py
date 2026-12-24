@@ -292,7 +292,8 @@ class AlsaBackend(MidiBackend):
                 f"{reason}. Redémarrez l'app en laissant le Launchpad branché. "
                 "Si le message revient, copiez ce journal dans un ticket."
             )
-        others = f" Autres ports MIDI vus : {', '.join(map(str, ports))}." if ports else ""
+        names = sorted({port.card_name for port in ports})
+        others = f" Autres appareils MIDI vus : {', '.join(names)}." if names else ""
         return (
             "Launchpad X introuvable. À vérifier : le câble USB transporte-t-il les données "
             "(certains ne font que charger) ? Le Launchpad s'allume-t-il ? Est-il branché "

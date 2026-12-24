@@ -55,14 +55,17 @@ class Link:
             port.wake()
 
     def _run(self) -> None:
-        last_problem = None
+        problem, seen = "", 0
         while not self._stopping.is_set():
             try:
                 port = self._backend.open()
             except LaunchpadNotFound as err:
-                if str(err) != last_problem:  # une seule fois par problème
-                    _LOGGER.warning("%s", err)
-                    last_problem = str(err)
+                # Écrit une seule fois, et seulement si le problème dure : au
+                # branchement, HA met un instant à autoriser l'accès au port.
+                seen = seen + 1 if str(err) == problem else 1
+                problem = str(err)
+                if seen == 2:
+                    _LOGGER.warning("%s", problem)
                 self._stopping.wait(self._retry_delay)
                 continue
             except Exception:
@@ -70,7 +73,7 @@ class Link:
                 self._stopping.wait(self._retry_delay)
                 continue
 
-            last_problem = None
+            problem, seen = "", 0
             _LOGGER.info("Launchpad X trouvé sur %s", port.name)
             if self._flash_corners:
                 _LOGGER.info("Les coins de la grille s'allument : rouge, vert, bleu, jaune")
