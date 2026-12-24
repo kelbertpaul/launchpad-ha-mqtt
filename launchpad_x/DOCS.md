@@ -144,4 +144,7 @@ n'est pas affiché, sauf s'il est en boucle : il apparaît alors au retour.
 - **« Un autre programme utilise ce port »** : arrêtez l'autre app qui utilise le MIDI.
 - **L'appareil n'apparaît pas dans Home Assistant** : vérifiez que le journal contient
   « Connecté au broker MQTT » et que l'intégration MQTT est configurée.
+- **La vélocité vaut toujours 127** : le Launchpad est réglé sur une vélocité fixe. Arrêtez
+  l'app, maintenez **Session** une demi-seconde pour ouvrir ses réglages, et changez la
+  courbe de vélocité. Les boutons, eux, envoient toujours 127.
 - **Une couleur ne change pas** : une commande refusée est expliquée dans le journal.
