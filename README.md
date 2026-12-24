@@ -1,0 +1,80 @@
+# Launchpad X pour Home Assistant
+
+Une app Home Assistant (anciennement « add-on ») qui relie un Novation Launchpad X,
+branché en USB sur la machine de Home Assistant, à Home Assistant :
+
+- un appui sur un pad ou un bouton déclenche une automatisation ;
+- Home Assistant allume, colore et éteint chaque LED.
+
+L'app ne fait que ce pont, par MQTT. Elle n'affiche aucun visuel d'elle-même.
+
+> Projet indépendant, sans lien avec Novation ni Focusrite. « Novation » et
+> « Launchpad » sont des marques de leur propriétaire.
+
+**État du projet : expérimental.** Le pont est testé avec un Launchpad simulé, pas
+encore avec un vrai.
+
+## Installation
+
+Il faut Home Assistant OS, sur une machine `aarch64` (Raspberry Pi 64 bits) ou `amd64`.
+
+1. Installez et démarrez l'app **Mosquitto broker**, puis acceptez l'intégration
+   **MQTT** que Home Assistant propose dans **Paramètres > Appareils et services**.
+2. Dans la boutique d'apps, ouvrez le menu **⋮ > Dépôts** et ajoutez
+   `https://github.com/kelbertpaul/launchpad-ha-mqtt`.
+3. Installez **Launchpad X**. L'image est construite sur votre machine : comptez
+   quelques minutes sur un Raspberry Pi.
+4. Branchez le Launchpad, démarrez l'app et ouvrez son **journal**. Les quatre coins
+   de la grille s'allument un instant, et chaque appui s'écrit dans le journal.
+
+Un appareil **Launchpad X** apparaît dans l'intégration MQTT. La
+[documentation](launchpad_x/DOCS.md) décrit les entités, les commandes MQTT et deux
+automatisations prêtes à copier.
+
+## Sans Home Assistant OS
+
+Les apps n'existent que si le Supervisor est là. Si Home Assistant tourne dans un
+simple conteneur Docker, lancez le pont comme un conteneur de plus. Ce qui change :
+
+- le broker MQTT et l'intégration MQTT sont à installer vous-même ;
+- les réglages passent par des variables d'environnement ;
+- l'accès au port MIDI est à donner à la main ;
+- les mises à jour aussi sont manuelles.
+
+```yaml
+services:
+  launchpad:
+    build: https://github.com/kelbertpaul/launchpad-ha-mqtt.git#main:launchpad_x
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USERNAME: launchpad
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    volumes:
+      - ./launchpad:/data
+      - /dev/snd:/dev/snd
+    # 116 est le numéro des périphériques son de Linux. Cette règle, avec le volume
+    # /dev/snd, permet de débrancher et rebrancher le Launchpad à chaud.
+    device_cgroup_rules:
+      - "c 116:* rmw"
+```
+
+Mettez le mot de passe dans un fichier `.env` à côté, pas dans ce fichier.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `MQTT_HOST` | | Adresse du broker, obligatoire |
+| `MQTT_PORT` | `1883`, ou `8883` avec TLS | Port du broker |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` | | Identifiants |
+| `MQTT_TLS` | `false` | Connexion chiffrée |
+| `MQTT_CA_FILE` | | Certificat d'autorité, s'il n'est pas public |
+| `MQTT_TLS_INSECURE` | `false` | Ne vérifie pas le certificat |
+| `TOPIC_PREFIX`, `DISCOVERY_PREFIX`, `AFTERTOUCH`, `LOG_LEVEL`, `MIDI_PORT` | | Voir les [réglages](launchpad_x/DOCS.md#réglages) |
+
+## Contribuer
+
+Les tests se lancent sans Launchpad : voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+[MIT](LICENSE)
