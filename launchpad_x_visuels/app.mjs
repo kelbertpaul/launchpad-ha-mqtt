@@ -1,0 +1,241 @@
+// Joue les visuels de visuels.mjs sur le Launchpad X, à travers l'app « Launchpad X ».
+// Tout passe par MQTT : cette app n'ouvre jamais le port MIDI.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import mqtt from 'mqtt';
+import VISUELS from './visuels.mjs';
+
+const AUCUN = 'Aucun';
+const IMAGES_PAR_SECONDE = 25;
+const NOIR = [0, 0, 0];
+const SUPERVISOR_MQTT = 'http://supervisor/services/mqtt';
+
+const env = process.env;
+const dossier = env.DATA_DIR || '/data';
+const parNom = new Map(VISUELS.map(([nom, , couleur]) => [nom, couleur]));
+
+const log = (niveau, texte) =>
+  console.log(`${new Date().toTimeString().slice(0, 8)} ${niveau} ${texte}`);
+const attendre = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const vrai = (texte) => /^(1|true|yes|on|oui)$/i.test((texte ?? '').trim());
+
+async function lireJson(fichier) {
+  try {
+    return JSON.parse(await readFile(`${dossier}/${fichier}`, 'utf8')) ?? {};
+  } catch (err) {
+    if (err.code !== 'ENOENT') log('WARNING', `${fichier} illisible, ignoré : ${err.message}`);
+    return {};
+  }
+}
+
+async function reglagesMqtt() {
+  if (env.MQTT_HOST) {
+    const tls = vrai(env.MQTT_TLS);
+    return {
+      protocol: tls ? 'mqtts' : 'mqtt',
+      host: env.MQTT_HOST,
+      port: Number(env.MQTT_PORT) || (tls ? 8883 : 1883),
+      username: env.MQTT_USERNAME || undefined,
+      password: env.MQTT_PASSWORD || undefined,
+      rejectUnauthorized: !vrai(env.MQTT_TLS_INSECURE),
+      ca: env.MQTT_CA_FILE ? await readFile(env.MQTT_CA_FILE) : undefined,
+    };
+  }
+  if (!env.SUPERVISOR_TOKEN) {
+    log('ERROR', 'Aucun broker MQTT : sans le Supervisor, définissez MQTT_HOST');
+    process.exit(1);
+  }
+  for (;;) {
+    try {
+      const reponse = await fetch(SUPERVISOR_MQTT, {
+        headers: { Authorization: `Bearer ${env.SUPERVISOR_TOKEN}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+      const { data } = await reponse.json();
+      return {
+        protocol: data.ssl ? 'mqtts' : 'mqtt',
+        host: data.host,
+        port: data.port,
+        username: data.username,
+        password: data.password,
+        rejectUnauthorized: false, // joint par son nom interne, absent de son certificat
+      };
+    } catch (err) {
+      log('WARNING', `Pas de broker MQTT (${err.message}). Mosquitto broker est-il démarré ?`);
+      await attendre(10_000);
+    }
+  }
+}
+
+const octet = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255) || 0; // NaN donne 0
+
+/** Une image pour `frame/set` : 81 couleurs, rangée par rangée depuis le haut à gauche. */
+function image(couleur) {
+  const leds = [];
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) leds.push(couleur(x, y));
+  return JSON.stringify(leds);
+}
+const IMAGE_NOIRE = image(() => NOIR);
+
+// Arrêt demandé avant la connexion : il n'y a encore rien à éteindre.
+let arreter = () => process.exit(0);
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => arreter());
+
+const options = await lireJson('options.json');
+const prefixe = env.TOPIC_PREFIX || options.topic_prefix || 'launchpad_x';
+const decouverte = env.DISCOVERY_PREFIX || options.discovery_prefix || 'homeassistant';
+const noeud = prefixe.replace(/[^A-Za-z0-9_-]/g, '_');
+
+log('INFO', `Visuels Launchpad X ${env.APP_VERSION || 'dev'} : ${VISUELS.length} visuels`);
+
+let choisi = (await lireJson('state.json')).visuel;
+if (!parNom.has(choisi)) choisi = AUCUN;
+let debut = performance.now();
+let derniere = ''; // dernière image envoyée
+let allumer = false; // rallumer le Launchpad à la prochaine image visible
+const present = { status: false, connected: false }; // le pont, et le Launchpad
+
+const client = mqtt.connect({
+  ...(await reglagesMqtt()),
+  clientId: `launchpad-x-visuels-${Math.random().toString(16).slice(2, 10)}`,
+  keepalive: 30,
+  reconnectPeriod: 5000,
+  queueQoSZero: false, // hors ligne, une image en retard ne sert à rien
+  resubscribe: false,
+  will: { topic: `${prefixe}/visual/status`, payload: 'offline', qos: 1, retain: true },
+});
+
+const publier = (sujet, contenu, retain = false) =>
+  client.publish(`${prefixe}/${sujet}`, contenu, { retain, qos: retain ? 1 : 0 });
+
+function choisir(nom) {
+  choisi = nom;
+  debut = performance.now();
+  derniere = '';
+  log('INFO', `Visuel : ${nom}`);
+  publier('visual/state', nom, true);
+  mkdir(dossier, { recursive: true })
+    .then(() => writeFile(`${dossier}/state.json`, JSON.stringify({ visuel: nom })))
+    .catch((err) => log('WARNING', `Choix non enregistré : ${err.message}`));
+}
+
+/** Arrête le visuel et laisse la grille d'une seule couleur. L'envoyer ici aussi, même
+ * si le pont l'a déjà fait, efface une image partie juste avant l'arrêt. */
+function arreterVisuel(couleur) {
+  choisir(AUCUN);
+  allumer = false;
+  publier('frame/set', image(() => couleur));
+}
+
+function surChoix(texte) {
+  if (texte === AUCUN) {
+    arreterVisuel(NOIR);
+  } else if (parNom.has(texte)) {
+    choisir(texte);
+    allumer = true;
+  } else {
+    log('WARNING', `Visuel inconnu : ${texte}`);
+  }
+}
+
+/** Une couleur choisie sur la lumière principale remplace le visuel. */
+function surLumiere(texte) {
+  let ordre;
+  try {
+    ordre = JSON.parse(texte);
+  } catch {
+    return; // le pont le signale déjà
+  }
+  const { r, g, b } = ordre?.color ?? {};
+  const valide = [r, g, b].every((v) => Number.isInteger(v) && v >= 0 && v <= 255);
+  if (valide && ordre.state !== 'OFF' && ordre.brightness !== 0) arreterVisuel([r, g, b]);
+}
+
+client.on('message', (sujet, contenu, paquet) => {
+  const nom = sujet.slice(prefixe.length + 1);
+  const texte = contenu.toString();
+  if (nom in present) {
+    present[nom] = texte === 'online' || texte === 'ON';
+    derniere = ''; // le pont a pu redémarrer : l'image est à renvoyer
+  } else if (paquet.retain) {
+    // Rejouée à chaque connexion, elle écraserait un choix plus récent.
+    log('WARNING', `Commande retenue ignorée sur ${sujet} : publiez sans « retain »`);
+  } else if (nom === 'visual/set') {
+    surChoix(texte);
+  } else if (choisi !== AUCUN) {
+    if (nom === 'clear') arreterVisuel(NOIR);
+    else surLumiere(texte);
+  }
+});
+
+client.on('connect', () => {
+  log('INFO', `Connecté au broker MQTT, préfixe ${prefixe}`);
+  derniere = '';
+  present.status = present.connected = false; // le broker les renvoie à l'abonnement
+  const sujets = ['visual/set', 'light/set', 'clear', 'status', 'connected'];
+  client.subscribe(sujets.map((sujet) => `${prefixe}/${sujet}`));
+  const entite = {
+    name: 'Visuel',
+    unique_id: `${noeud}_visual`,
+    command_topic: `${prefixe}/visual/set`,
+    state_topic: `${prefixe}/visual/state`,
+    options: [AUCUN, ...parNom.keys()],
+    icon: 'mdi:animation-play',
+    availability: [{ topic: `${prefixe}/visual/status` }, { topic: `${prefixe}/status` }],
+    availability_mode: 'all',
+    // Le même appareil que l'app « Launchpad X » : HA les réunit sur une seule page.
+    device: {
+      identifiers: [noeud],
+      name: 'Launchpad X',
+      manufacturer: 'Novation',
+      model: 'Launchpad X',
+    },
+    origin: {
+      name: 'Launchpad X Visuels (app)',
+      sw_version: env.APP_VERSION || 'dev',
+      support_url: 'https://github.com/kelbertpaul/launchpad-ha-mqtt',
+    },
+  };
+  const sujet = `${decouverte}/select/${noeud}/visual/config`;
+  client.publish(sujet, JSON.stringify(entite), { retain: true, qos: 1 });
+  publier('visual/state', choisi, true);
+  publier('visual/status', 'online', true);
+});
+
+let derniereErreur = '';
+client.on('error', (err) => {
+  const erreur = err.message || err.code;
+  if (erreur !== derniereErreur) log('WARNING', `Broker MQTT injoignable (${erreur}), je réessaie`);
+  derniereErreur = erreur;
+});
+
+setInterval(() => {
+  if (choisi === AUCUN || !client.connected || !present.status || !present.connected) return;
+  const t = (performance.now() - debut) / 1000;
+  let suivante;
+  try {
+    const couleur = parNom.get(choisi);
+    suivante = image((x, y) => couleur(x, y, t).map(octet));
+  } catch (err) {
+    log('ERROR', `Le visuel « ${choisi} » a une erreur, je l'arrête : ${err.message}`);
+    arreterVisuel(NOIR);
+    return;
+  }
+  if (suivante === derniere) return;
+  derniere = suivante;
+  publier('frame/set', suivante);
+  if (allumer && suivante !== IMAGE_NOIRE) {
+    // Après l'image : sans rien à montrer, le pont allumerait tout en blanc.
+    publier('light/set', '{"state":"ON"}');
+    allumer = false;
+  }
+}, 1000 / IMAGES_PAR_SECONDE);
+
+arreter = () => {
+  log('INFO', 'Arrêt');
+  if (choisi !== AUCUN) publier('frame/set', IMAGE_NOIRE); // pas d'horloge figée
+  choisi = AUCUN; // en mémoire seulement : le visuel reprend au prochain démarrage
+  if (client.connected) publier('visual/status', 'offline', true);
+  setTimeout(() => process.exit(0), 2000).unref();
+  client.end(false, () => process.exit(0));
+};

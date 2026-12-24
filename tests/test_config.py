@@ -96,9 +96,10 @@ def test_supervisor_without_broker(supervisor):
         load_mqtt({"SUPERVISOR_TOKEN": "jeton"}, "http://127.0.0.1:9/")
 
 
-def test_translations_cover_every_option():
+@pytest.mark.parametrize("app", ["launchpad_x", "launchpad_x_visuels"])
+def test_translations_cover_every_option(app):
     yaml = pytest.importorskip("yaml")
-    folder = Path(__file__).parent.parent / "launchpad_x"
+    folder = Path(__file__).parent.parent / app
     options = set(yaml.safe_load((folder / "config.yaml").read_text())["schema"])
     for file in (folder / "translations").glob("*.yaml"):
         assert set(yaml.safe_load(file.read_text())["configuration"]) == options, file.name

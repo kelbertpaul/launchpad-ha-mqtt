@@ -28,6 +28,7 @@ jobs:
           python-version: "3.14"
       - run: sudo apt-get update && sudo apt-get install -y mosquitto libasound2t64
       - run: pip install -r requirements-dev.txt
+      - run: npm ci --prefix launchpad_x_visuels --ignore-scripts
       - run: ruff check . && ruff format --check .
       - run: pytest -n 4
 
@@ -57,3 +58,12 @@ jobs:
           docker logs app
           docker logs app 2>&1 | grep -q "Launchpad X introuvable"
           test "$(docker inspect -f '{{.State.ExitCode}}' app)" = 0
+      - run: docker build -t launchpad-x-visuels launchpad_x_visuels
+      - name: Démarrer l'image des visuels
+        run: |
+          docker run -d --name visuels -e MQTT_HOST=broker.invalid launchpad-x-visuels
+          sleep 5
+          docker stop visuels
+          docker logs visuels
+          docker logs visuels 2>&1 | grep -q "Broker MQTT injoignable"
+          test "$(docker inspect -f '{{.State.ExitCode}}' visuels)" = 0

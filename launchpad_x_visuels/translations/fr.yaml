@@ -1,0 +1,7 @@
+configuration:
+  topic_prefix:
+    name: Préfixe des topics MQTT
+    description: Le même que dans l'app Launchpad X.
+  discovery_prefix:
+    name: Préfixe de découverte
+    description: Celui de l'intégration MQTT de Home Assistant.

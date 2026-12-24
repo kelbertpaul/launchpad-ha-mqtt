@@ -1,0 +1,9 @@
+{
+  "name": "launchpad-x-visuels",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "mqtt": "5.18.1"
+  }
+}

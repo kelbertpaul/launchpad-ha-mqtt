@@ -18,8 +18,14 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/pytest -n 4
 ```
 
-Chaque test MQTT démarre son propre Mosquitto sur un port libre. Sans Mosquitto ou sans
-alsa-lib, les tests concernés sont ignorés sur votre machine, mais pas sur GitHub.
+Pour les tests des visuels, il faut aussi Node 20 ou plus récent :
+
+```bash
+npm ci --prefix launchpad_x_visuels --ignore-scripts
+```
+
+Chaque test MQTT démarre son propre Mosquitto sur un port libre. Sans Mosquitto, sans
+alsa-lib ou sans Node, les tests concernés sont ignorés sur votre machine, mais pas sur GitHub.
 
 ## Essayer sans Launchpad
 
@@ -36,9 +42,13 @@ MQTT_HOST=localhost .venv/bin/python tests/run_fake.py
 docker build -t launchpad-x launchpad_x
 ```
 
+```bash
+docker build -t launchpad-x-visuels launchpad_x_visuels
+```
+
 ## Organisation du code
 
-Tout est dans `launchpad_x/launchpad_bridge` :
+Le pont est dans `launchpad_x/launchpad_bridge` :
 
 | Fichier | Rôle |
 |---|---|
@@ -50,10 +60,14 @@ Tout est dans `launchpad_x/launchpad_bridge` :
 | `bridge.py`, `discovery.py` | MQTT et découverte par Home Assistant |
 | `config.py`, `app.py` | Réglages, démarrage et arrêt |
 
+Les visuels sont dans `launchpad_x_visuels` : `visuels.mjs` les dessine, `app.mjs` les
+envoie au pont par MQTT.
+
 ## Proposer une modification
 
 - Une pull request par sujet, avec un test quand le comportement change.
-- Pas de visuels ni de logique de décoration : l'app reste un simple pont.
+- Pas de visuels ni de logique de décoration dans `launchpad_x` : cette app reste un
+  simple pont. Les visuels vont dans `launchpad_x_visuels`.
 - Le texte d'un déclencheur (« Pad x0 y1 »), les topics et les `unique_id` ne doivent pas
   changer : des automatisations en dépendent.
 - Dites si vous avez essayé avec un vrai Launchpad X.

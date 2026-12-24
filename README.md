@@ -6,7 +6,9 @@ branché en USB sur la machine de Home Assistant, à Home Assistant :
 - un appui sur un pad ou un bouton déclenche une automatisation ;
 - Home Assistant allume, colore et éteint chaque LED.
 
-L'app ne fait que ce pont, par MQTT. Elle n'affiche aucun visuel d'elle-même.
+L'app ne fait que ce pont, par MQTT. Elle n'affiche aucun visuel d'elle-même : c'est le
+rôle d'une deuxième app, facultative, **Launchpad X Visuels**. Elle ajoute 19 visuels
+(horloges, feu de cheminée, aurore boréale, pixel art…) à choisir depuis Home Assistant.
 
 > Projet indépendant, sans lien avec Novation ni Focusrite. « Novation » et
 > « Launchpad » sont des marques de leur propriétaire.
@@ -36,6 +38,10 @@ Il faut Home Assistant OS, sur une machine `aarch64` (Raspberry Pi 64 bits) ou `
 Un appareil **Launchpad X** apparaît dans l'intégration MQTT. La
 [documentation](launchpad_x/DOCS.md) décrit les entités, les commandes MQTT et deux
 automatisations prêtes à copier.
+
+Pour les visuels, installez aussi **Launchpad X Visuels** et démarrez-la : une liste
+**Visuel** s'ajoute au même appareil. Elle a sa propre
+[documentation](launchpad_x_visuels/DOCS.md).
 
 ## Sans Home Assistant OS
 
@@ -76,6 +82,22 @@ Mettez le mot de passe dans un fichier `.env` à côté, pas dans ce fichier.
 | `MQTT_CA_FILE` | | Certificat d'autorité, s'il n'est pas public |
 | `MQTT_TLS_INSECURE` | `false` | Ne vérifie pas le certificat |
 | `TOPIC_PREFIX`, `DISCOVERY_PREFIX`, `AFTERTOUCH`, `LOG_LEVEL`, `MIDI_PORT` | | Voir les [réglages](launchpad_x/DOCS.md#réglages) |
+
+Pour les visuels, ajoutez un deuxième conteneur. Il n'a pas besoin du port MIDI, et accepte
+les mêmes variables `MQTT_*`, `TOPIC_PREFIX` et `DISCOVERY_PREFIX` :
+
+```yaml
+  launchpad-visuels:
+    build: https://github.com/kelbertpaul/launchpad-ha-mqtt.git#main:launchpad_x_visuels
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Paris
+      MQTT_HOST: mosquitto
+      MQTT_USERNAME: launchpad
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    volumes:
+      - ./launchpad-visuels:/data
+```
 
 ## Contribuer
 
